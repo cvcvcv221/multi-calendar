@@ -6,6 +6,7 @@
 //  - 📅 캘린더 : 작업 기간을 달력에 담당자 색으로
 //  - 서버로 실행하면 바뀐 뒤 1초 뒤 team.json에 자동 저장 (숨은 form → 숨은 iframe)
 //  - 같은 와이파이의 팀원도 접속 가능 : 10초마다 최신 보드를 불러오고, 덮어쓰기는 버전 번호로 막는다
+//  - 🔒 관리자만 수정 : 로그인 안 한 사람은 보기 전용 (서버도 저장을 거절)
 // ※ 교재 범위 문법만 사용 (Math, addEventListener, fetch, localStorage 사용 안 함)
 // =============================================
 
@@ -109,6 +110,8 @@ let savingCount = 0;
 let saving = false;      // 저장 요청을 보낸 뒤 답을 기다리는 중
 let theme = 'light';     // 테마는 사람마다 따로 (보드에 저장하지 않음)
 let syncTimer = null;
+let forceSync = false;   // 저장이 거절됐을 때 : 버전이 같아도 서버 내용으로 되돌리기
+let canEdit = true;      // 관리자로 로그인했는지 (파일로 열면 저장이 안 되니 그냥 true)
 
 function makeSampleBoard() {
   const t = todayStr();
@@ -163,6 +166,14 @@ function restoreBoard(saved) {
     for (const key in obj) task[key] = obj[key];
     return task;
   });
+}
+
+// 수정해도 되는지 : 아니면 안내만 하고 false
+function checkEdit() {
+  if (canEdit) return true;
+  showToast('🔒 관리자만 수정할 수 있어요. 오른쪽 위에서 로그인하세요.');
+  render();
+  return false;
 }
 
 function findTask(id) {
@@ -267,6 +278,14 @@ function syncBoard() {
 }
 
 function onTeamSynced(latest) {
+  if (forceSync) {
+    forceSync = false;
+    board = null;
+    if (latest !== null) restoreBoard(latest);
+    else board = makeSampleBoard();
+    render();
+    return;
+  }
   if (latest === null || changeCount > 0 || saving) return;
   if (latest.version === board.version) return;
   restoreBoard(latest);
@@ -297,6 +316,7 @@ function showToast(message) {
 // ---------- 수정 ----------
 
 function updateTask(id, key, value) {
+  if (!checkEdit()) return;
   const task = findTask(id);
   if (key === 'progress') {
     task.progress = Number(value);
@@ -337,6 +357,7 @@ function previewProgress(id, value) {
 }
 
 function addTask(groupId) {
+  if (!checkEdit()) return;
   if (board.groups.length === 0) {
     board.groups.push({ id: 1, name: '새 그룹', color: GROUP_COLORS[0], collapsed: false });
   }
@@ -353,6 +374,7 @@ function addTask(groupId) {
 }
 
 function deleteTask(id) {
+  if (!checkEdit()) return;
   const task = findTask(id);
   board.tasks = board.tasks.filter((t) => t.id !== id);
   markChanged();
@@ -371,6 +393,7 @@ function nextGroupId() {
 }
 
 function addGroup() {
+  if (!checkEdit()) return;
   const name = prompt('새 그룹 이름 (예: 4단계 · 마무리)', '');
   if (name === null || name.trim() === '') return;
   board.groups.push({ id: nextGroupId(), name: name.trim(), color: GROUP_COLORS[board.groups.length % GROUP_COLORS.length], collapsed: false });
@@ -379,6 +402,7 @@ function addGroup() {
 }
 
 function renameGroup(id) {
+  if (!checkEdit()) return;
   const group = findGroup(id);
   const name = prompt('그룹 이름', group.name);
   if (name === null || name.trim() === '') return;
@@ -390,11 +414,12 @@ function renameGroup(id) {
 function toggleGroup(id) {
   const group = findGroup(id);
   group.collapsed = !group.collapsed;
-  markChanged();
+  if (canEdit) markChanged(); // 보기 전용이면 내 화면에서만 접기
   render();
 }
 
 function deleteGroup(id) {
+  if (!checkEdit()) return;
   const group = findGroup(id);
   const count = board.tasks.filter((t) => t.groupId === id).length;
   if (count > 0) {
@@ -418,6 +443,7 @@ function checkNames(names) {
 }
 
 function manageMembers() {
+  if (!checkEdit()) return;
   const current = board.members.map((m) => m.name).join(', ');
   const input = prompt('팀원 이름을 쉼표(,)로 구분해서 입력하세요.\n순서대로 기존 팀원 이름이 바뀌고, 빠진 사람의 작업은 "담당자 없음"이 돼요.', current);
   if (input === null) return;
@@ -458,6 +484,7 @@ function manageMembers() {
 }
 
 function renameBoard() {
+  if (!checkEdit()) return;
   const name = prompt('보드 이름', board.title);
   if (name === null || name.trim() === '') return;
   board.title = name.trim();
@@ -466,6 +493,7 @@ function renameBoard() {
 }
 
 function resetBoard() {
+  if (!checkEdit()) return;
   const answer = prompt('모든 작업과 그룹을 지워요. (팀원은 남아요)\n비우려면 "비우기"라고 입력하세요.', '');
   if (answer !== '비우기') return;
   board.tasks = [];
@@ -597,7 +625,7 @@ function renderTable() {
     html += `<section class="group" style="--gc: ${group.color};">`;
     html += `<div class="group-head"><button class="icon" onclick="toggleGroup(${group.id})">${group.collapsed ? '▸' : '▾'}</button>`;
     html += `<h2 onclick="renameGroup(${group.id})" title="눌러서 이름 바꾸기">${escapeText(group.name)}</h2><span class="sub">${all.length}개 · 평균 ${average(all)}%</span>`;
-    html += `<button class="icon del" onclick="deleteGroup(${group.id})" title="그룹 삭제">✕</button></div>`;
+    html += `<button class="icon del edit-only" onclick="deleteGroup(${group.id})" title="그룹 삭제">✕</button></div>`;
     if (group.collapsed) {
       html += '</section>';
       continue;
@@ -626,12 +654,12 @@ function renderTable() {
       html += '<td class="c-link">';
       if (task.link.indexOf('http') === 0) html += `<a href="${escapeText(task.link)}" target="_blank" title="${escapeText(task.link)}">🔗</a>`;
       html += `<input type="text" value="${escapeText(task.link)}" placeholder="https://" onchange="updateTask(${task.id}, 'link', this.value)"></td>`;
-      html += `<td><button class="icon del" onclick="deleteTask(${task.id})" title="작업 삭제">✕</button></td></tr>`;
+      html += `<td><button class="icon del edit-only" onclick="deleteTask(${task.id})" title="작업 삭제">✕</button></td></tr>`;
     }
     if (list.length === 0 && all.length > 0) {
       html += '<tr><td colspan="11" class="empty">검색·필터에 맞는 작업이 없어요.</td></tr>';
     }
-    html += `<tr class="add-row"><td colspan="11"><button class="link-btn" onclick="addTask(${group.id})">+ 작업 추가</button></td></tr>`;
+    html += `<tr class="add-row edit-only"><td colspan="11"><button class="link-btn" onclick="addTask(${group.id})">+ 작업 추가</button></td></tr>`;
 
     // 그룹 요약줄
     if (all.length > 0) {
@@ -740,7 +768,7 @@ function renderCalendar() {
 // ---------- 전체 그리기 ----------
 
 function render() {
-  document.body.className = theme === 'dark' ? 'dark' : '';
+  document.body.className = (theme === 'dark' ? 'dark' : '') + (canEdit ? '' : ' readonly');
   document.getElementById('boardTitle').textContent = board.title;
   document.title = board.title + ' · 다용도 캘린더';
 
@@ -763,7 +791,104 @@ function render() {
   else if (view === 'people') html = renderPeople();
   else html = renderCalendar();
   document.getElementById('boardView').innerHTML = html;
+
+  // 보기 전용이면 표의 입력칸을 모두 잠근다
+  if (!canEdit) {
+    const fields = document.getElementById('boardView').querySelectorAll('input, select');
+    for (const field of fields) field.disabled = true;
+  }
   renderSaveState();
+  renderAuth();
+}
+
+// ---------- 🔒 관리자 로그인 ----------
+
+function renderAuth() {
+  const box = document.getElementById('authBox');
+  const note = document.getElementById('readonlyNote');
+  if (!serverMode) {
+    box.innerHTML = '';
+    note.style.display = 'none';
+    return;
+  }
+  note.style.display = canEdit ? 'none' : 'block';
+  if (canEdit) {
+    box.innerHTML = '<span class="admin-badge">🔓 관리자</span><button class="ghost" onclick="logout()">로그아웃</button>';
+  } else if (!serverInfo.adminSet) {
+    box.innerHTML = serverInfo.local
+      ? '<button class="primary" onclick="openAuth(\'setup\')">🔑 관리자 비밀번호 정하기</button>'
+      : '<span class="sub">🔒 관리자 비밀번호가 아직 없어요</span>';
+  } else {
+    box.innerHTML = '<button class="primary" onclick="openAuth(\'login\')">🔒 관리자 로그인</button>';
+  }
+}
+
+function openAuth(kind) {
+  document.getElementById('authPanel').style.display = 'flex';
+  document.getElementById('loginForm').style.display = kind === 'login' ? 'flex' : 'none';
+  document.getElementById('setupForm').style.display = kind === 'setup' ? 'flex' : 'none';
+  document.getElementById(kind === 'login' ? 'loginPassword' : 'setupPassword').focus();
+}
+
+function closeAuth() {
+  document.getElementById('authPanel').style.display = 'none';
+  document.getElementById('loginPassword').value = '';
+  document.getElementById('setupPassword').value = '';
+  document.getElementById('setupConfirm').value = '';
+}
+
+// 로그인 form을 보내기 직전 (false를 돌려주면 보내지 않는다)
+function startLogin() {
+  if (document.getElementById('loginPassword').value === '') {
+    alert('비밀번호를 입력하세요.');
+    return false;
+  }
+  return true;
+}
+
+function checkNewPassword(password, confirm) {
+  if (password.length < 4) throw new Error('비밀번호는 4글자 이상으로 정하세요.');
+  if (password !== confirm) throw new Error('두 비밀번호가 달라요.');
+}
+
+function startSetup() {
+  try {
+    checkNewPassword(document.getElementById('setupPassword').value, document.getElementById('setupConfirm').value);
+  } catch (error) {
+    alert(error.message);
+    return false;
+  }
+  return true;
+}
+
+function logout() {
+  document.getElementById('logoutForm').submit();
+}
+
+// 서버가 돌려준 <script>가 부르는 함수 : 성공하면 새로 열어서 권한 반영
+function onAuthResult(ok, message) {
+  if (ok) {
+    closeAuth();
+    showToast(message);
+    setTimeout(function () {
+      location.reload();
+    }, 700);
+  } else {
+    document.getElementById('loginPassword').value = '';
+    showToast('⚠️ ' + message);
+  }
+}
+
+// 관리자가 아닌데 저장하려고 함 (로그인이 풀린 경우 등) → 보기 전용으로 바꾸고 최신 보드로
+function onTeamDenied() {
+  saving = false;
+  clearTimeout(saveTimer);
+  canEdit = false;
+  changeCount = 0;
+  forceSync = true; // 저장 안 된 내 변경은 버리고 서버 내용으로
+  document.getElementById('teamSyncFrame').src = '/team-sync?t=' + Date.now();
+  render();
+  showToast('🔒 관리자 로그인이 풀려서 저장하지 못했어요. 다시 로그인하세요.');
 }
 
 // ---------- 시작 ----------
@@ -771,6 +896,7 @@ function render() {
 window.onload = function () {
   if (typeof savedTeam !== 'undefined') {
     serverMode = true;
+    canEdit = serverInfo.admin; // 관리자로 로그인한 사람만 수정
     if (savedTeam !== null) restoreBoard(savedTeam);
   }
   if (board === null) board = makeSampleBoard();

@@ -141,3 +141,17 @@ tr.is-done .c-title input { text-decoration: line-through; color: var(--sub); }
 .share-info { font-size: 13px; margin: -4px 0 12px; padding: 8px 12px; border-radius: 10px; background: rgba(79, 142, 247, 0.10); border: 1px solid rgba(79, 142, 247, 0.3); }
 .share-info:empty { display: none; }
 .share-url { user-select: all; color: var(--primary); }
+
+/* 🔒 관리자 로그인 · 보기 전용 */
+.auth-box { display: inline-flex; align-items: center; gap: 6px; }
+.admin-badge { font-size: 12px; font-weight: 700; color: #00a35f; background: rgba(0, 200, 117, 0.12); padding: 4px 8px; border-radius: 8px; }
+.auth-panel { margin: -4px 0 12px; padding: 12px 14px; border-radius: 12px; background: var(--card); border: 1px solid var(--primary); }
+.auth-panel form { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.auth-panel input { padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); width: 200px; }
+.readonly-note { font-size: 13px; margin: -4px 0 12px; padding: 8px 12px; border-radius: 10px; background: rgba(253, 171, 61, 0.12); border: 1px solid rgba(253, 171, 61, 0.45); }
+body.readonly .edit-only { display: none !important; }
+body.readonly .group-head h2 { cursor: default; }
+body.readonly .tb-title h1 { cursor: default; }
+body.readonly .tb-table td input:disabled, body.readonly .tb-table td select:disabled { opacity: 1; cursor: default; color: inherit; -webkit-text-fill-color: currentColor; }
+body.readonly .pill-cell select:disabled { color: #fff; -webkit-text-fill-color: #fff; }
+body.readonly .c-prog input[type="range"] { display: none; }

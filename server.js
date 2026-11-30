@@ -21,7 +21,7 @@ function isLocal(request) {
   return ip === '127.0.0.1' || ip === '::1' || ip === '::ffff:127.0.0.1';
 }
 
-const TEAM_PATHS = ['/team.html', '/team-data.js', '/team-sync', '/save-team', '/css/team.css', '/js/team.js', '/img/'];
+const TEAM_PATHS = ['/team.html', '/team-data.js', '/team-sync', '/save-team', '/team-login', '/team-logout', '/team-setup', '/css/team.css', '/js/team.js', '/img/'];
 
 app.use((request, response, next) => {
   if (isLocal(request)) return next();
@@ -81,6 +81,9 @@ app.post('/save', (request, response) => {
 const os = require('os');
 const teamFile = __dirname + '/team.json';
 
+// 🔒 관리자 로그인 (team-auth.js) : 저장은 관리자만
+const teamAuth = require('./team-auth')(app, isLocal);
+
 function readTeam() {
   try {
     return JSON.parse(fs.readFileSync(teamFile, 'utf8'));
@@ -109,7 +112,7 @@ function shareUrls() {
 app.get('/team-data.js', (request, response) => {
   response.type('application/javascript');
   response.send('const savedTeam = ' + safeJson(readTeam()) + ';\n' +
-    'const serverInfo = ' + safeJson({ local: isLocal(request), urls: shareUrls() }) + ';');
+    'const serverInfo = ' + safeJson({ local: isLocal(request), urls: shareUrls(), admin: teamAuth.isAdmin(request), adminSet: teamAuth.hasPassword() }) + ';');
 });
 
 // 최신 보드 가져오기 (10초마다 숨은 iframe으로)
@@ -118,6 +121,11 @@ app.get('/team-sync', (request, response) => {
 });
 
 app.post('/save-team', (request, response) => {
+  if (!teamAuth.isAdmin(request)) {
+    // 관리자가 아니면 저장하지 않는다 (화면에서 버튼을 숨겨도 서버에서 한 번 더 막기)
+    response.send('<script>parent.onTeamDenied();</script>');
+    return;
+  }
   try {
     const team = JSON.parse(request.body.data);
     const current = readTeam();

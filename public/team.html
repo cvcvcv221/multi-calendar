@@ -25,9 +25,30 @@
     </div>
     <div class="tb-tools">
       <span id="saveState" class="save-state"></span>
+      <span id="authBox" class="auth-box"></span>
       <button class="ghost" onclick="toggleTheme()" title="다크 모드">🌙</button>
     </div>
   </header>
+
+  <!-- 🔒 관리자 로그인 / 비밀번호 정하기 (숨은 iframe으로 보내서 화면 이동 없음) -->
+  <div id="authPanel" class="auth-panel" style="display: none;">
+    <form id="loginForm" action="/team-login" method="post" target="authFrame" onsubmit="return startLogin()" style="display: none;">
+      <b>🔒 관리자 로그인</b>
+      <input type="password" name="password" id="loginPassword" placeholder="관리자 비밀번호" autocomplete="current-password">
+      <button type="submit" class="primary">로그인</button>
+      <button type="button" class="ghost" onclick="closeAuth()">취소</button>
+    </form>
+    <form id="setupForm" action="/team-setup" method="post" target="authFrame" onsubmit="return startSetup()" style="display: none;">
+      <b>🔑 관리자 비밀번호 정하기</b>
+      <input type="password" name="password" id="setupPassword" placeholder="새 비밀번호 (4글자 이상)" autocomplete="new-password">
+      <input type="password" id="setupConfirm" placeholder="한 번 더" autocomplete="new-password">
+      <button type="submit" class="primary">정하기</button>
+      <button type="button" class="ghost" onclick="closeAuth()">취소</button>
+      <span class="sub">팀원에게는 이 비밀번호를 알려 준 사람만 수정할 수 있어요.</span>
+    </form>
+  </div>
+  <form id="logoutForm" action="/team-logout" method="post" target="authFrame" style="display: none;"></form>
+  <iframe name="authFrame" title="로그인" style="display: none;"></iframe>
 
   <!-- 보기 탭 -->
   <nav class="tb-tabs">
@@ -38,13 +59,16 @@
 
   <!-- 도구줄 -->
   <div class="tb-toolbar">
-    <button class="primary" onclick="addTask(0)">+ 새 작업</button>
-    <button class="ghost" onclick="addGroup()">+ 새 그룹</button>
+    <button class="primary edit-only" onclick="addTask(0)">+ 새 작업</button>
+    <button class="ghost edit-only" onclick="addGroup()">+ 새 그룹</button>
     <input id="searchBox" type="text" placeholder="🔍 작업 검색" onkeyup="setSearch(this.value)">
     <select id="ownerFilter" onchange="setOwnerFilter(this.value)"></select>
-    <button class="ghost" onclick="manageMembers()">👤 팀원 관리</button>
-    <button class="ghost danger" onclick="resetBoard()">🧹 비우기</button>
+    <button class="ghost edit-only" onclick="manageMembers()">👤 팀원 관리</button>
+    <button class="ghost danger edit-only" onclick="resetBoard()">🧹 비우기</button>
   </div>
+
+  <!-- 보기 전용 안내 -->
+  <p id="readonlyNote" class="readonly-note" style="display: none;">👀 <b>보기 전용</b>이에요. 수정은 관리자만 할 수 있어요 · 오른쪽 위 <b>🔒 관리자 로그인</b></p>
 
   <!-- 팀원 접속 주소 (같은 와이파이) -->
   <p id="shareInfo" class="share-info"></p>
