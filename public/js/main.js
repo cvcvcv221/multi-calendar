@@ -89,6 +89,37 @@ function prepareSave() {
   return true;
 }
 
+// ---------- 자동 저장 (작성: Claude / AI: 생성) ----------
+// 바뀐 뒤 1.5초 동안 더 바뀌지 않으면 숨은 form을 숨은 iframe으로 보낸다
+// → server.js가 data.json에 쓰고 parent.onAutoSaved(...)를 부르는 <script>를 돌려준다
+
+let autoSaveTimer = null;
+let savingCount = 0; // 보내는 순간까지의 변경 수
+
+function scheduleAutoSave() {
+  if (!serverMode) return;
+  clearTimeout(autoSaveTimer);
+  autoSaveTimer = setTimeout(autoSave, 1500);
+}
+
+function autoSave() {
+  data.lastDate = selectedDate;
+  document.getElementById('autoSaveData').value = JSON.stringify(data);
+  savingCount = changeCount;
+  document.getElementById('autoSaveForm').submit();
+}
+
+// 서버가 돌려준 <script>가 부르는 함수
+function onAutoSaved(ok, message) {
+  if (ok) {
+    changeCount -= savingCount; // 보내는 동안 또 바뀐 것은 남겨 둔다
+    if (changeCount < 0) changeCount = 0;
+  } else {
+    showToast('⚠️ 자동 저장 실패 : ' + message);
+  }
+  renderToolbar();
+}
+
 // ---------- 시계 (교재 5장 타이머 함수) ----------
 
 function updateClock() {

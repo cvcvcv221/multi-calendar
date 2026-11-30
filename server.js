@@ -37,13 +37,23 @@ app.get('/saved-data.js', (request, response) => {
 });
 
 // 저장 : form으로 보낸 data 값을 파일에 씁니다.
+// auto=1 이면 자동 저장 : 화면 이동 없이 숨은 iframe에 결과만 알려 준다 (작성: Claude / AI: 생성)
 app.post('/save', (request, response) => {
+  const auto = request.body.auto === '1';
   try {
     const data = JSON.parse(request.body.data);
     fs.writeFileSync(dataFile, JSON.stringify(data), 'utf8');
-    response.redirect('/?saved=1');
+    if (auto) {
+      response.send('<script>parent.onAutoSaved(true, "");</script>');
+    } else {
+      response.redirect('/?saved=1');
+    }
   } catch (error) {
-    response.status(400).send('저장하지 못했습니다. 데이터 형식을 확인하세요. <a href="/">돌아가기</a>');
+    if (auto) {
+      response.send('<script>parent.onAutoSaved(false, "데이터 형식 오류");</script>');
+    } else {
+      response.status(400).send('저장하지 못했습니다. 데이터 형식을 확인하세요. <a href="/">돌아가기</a>');
+    }
   }
 });
 

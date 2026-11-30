@@ -23,6 +23,12 @@
         <input type="hidden" name="data" id="saveData">
         <button type="submit" id="saveBtn2" class="ghost">💾 저장됨</button>
       </form>
+      <!-- 자동 저장 : 숨은 form을 숨은 iframe으로 보낸다 → 화면이 다시 열리지 않음 (main.js) -->
+      <form id="autoSaveForm" action="/save" method="post" target="saveFrame" style="display: none;">
+        <input type="hidden" name="data" id="autoSaveData">
+        <input type="hidden" name="auto" value="1">
+      </form>
+      <iframe name="saveFrame" title="자동 저장" style="display: none;"></iframe>
     </div>
   </header>
 

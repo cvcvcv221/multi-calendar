@@ -417,6 +417,7 @@ function showToast(message) {
 // 데이터가 바뀔 때마다 호출
 function markChanged() {
   changeCount++;
+  scheduleAutoSave(); // 서버로 실행 중이면 잠시 뒤 자동 저장 (main.js)
 }
 
 // ---------- 시연용 예시 데이터 ----------

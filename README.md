@@ -48,7 +48,7 @@ npm start       # 서버 실행
 | 되돌리기 | 삭제한 항목·습관 복구 (배열 push / pop 으로 만든 스택) |
 | 다크 모드 | 🌙 버튼 |
 | 실시간 시계 | 1초마다 갱신, 1분마다 오늘 요약 갱신 (`setInterval`) |
-| 저장 | Node.js 서버가 `data.json` 파일에 저장, 저장 안 한 변경 수 표시 |
+| 저장 | Node.js 서버가 `data.json` 파일에 저장, 저장 안 한 변경 수 표시 · **바뀌면 1.5초 뒤 자동 저장** (숨은 form → 숨은 iframe, 화면 이동 없음) |
 
 ### 🚆🚌 교통 정보 (`transit.js` + `transit-api.js`)
 
