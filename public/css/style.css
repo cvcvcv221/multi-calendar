@@ -317,3 +317,7 @@ body.dark .heat4 { background-color: #723026 !important; }
 .rf-time { margin-left: auto; font-size: 18px; }
 .rf-detail { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 13px; }
 .rf-list li > button { align-self: flex-start; }
+
+/* 팀 보드 링크 (team.html) */
+.team-link { text-decoration: none; color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; font-size: 14px; font-weight: 600; white-space: nowrap; }
+.team-link:hover { border-color: var(--primary); color: var(--primary); }

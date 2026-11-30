@@ -1,0 +1,724 @@
+// =============================================
+// team.js : 👥 팀 진행 보드 (작성: Claude / AI: 생성)
+//  - 작업마다 담당자 · 우선순위 · 시작일 · 마감일 · 종류 · 상태 · 진행도 · 링크
+//  - 📋 표 : 그룹별 표 + 그룹 요약줄 (분포 막대, 기간, 평균 진행도)
+//  - 👥 인원별 : 팀원마다 맡은 작업, 평균 진행도, 늦은 작업
+//  - 📅 캘린더 : 작업 기간을 달력에 담당자 색으로
+//  - 서버로 실행하면 바뀐 뒤 1초 뒤 team.json에 자동 저장 (숨은 form → 숨은 iframe)
+// ※ 교재 범위 문법만 사용 (Math, addEventListener, fetch, localStorage 사용 안 함)
+// =============================================
+
+// ---------- 고정 값 ----------
+
+const PRIORITIES = {
+  high: { name: '높음', color: '#e2445c' },
+  normal: { name: '보통', color: '#fdab3d' },
+  low: { name: '낮음', color: '#9cd326' }
+};
+
+const TYPES = {
+  plan: { name: '기획', color: '#784bd1' },
+  design: { name: '디자인', color: '#ff7eb3' },
+  dev: { name: '개발', color: '#0086c0' },
+  doc: { name: '문서', color: '#579bfc' },
+  present: { name: '발표', color: '#037f4c' }
+};
+
+const STATUSES = {
+  todo: { name: '할 일', color: '#a5a8b5' },
+  doing: { name: '진행 중', color: '#fdab3d' },
+  review: { name: '검토 요청', color: '#e5b800' },
+  done: { name: '완료', color: '#00c875' },
+  stuck: { name: '막힘', color: '#e2445c' }
+};
+
+const MEMBER_COLORS = ['#579bfc', '#ff7575', '#00c875', '#a25ddc', '#fdab3d', '#037f4c', '#e2445c', '#225091'];
+const GROUP_COLORS = ['#00c875', '#579bfc', '#a25ddc', '#fdab3d', '#ff7575', '#037f4c'];
+const WEEK = ['일', '월', '화', '수', '목', '금', '토'];
+
+// ---------- 날짜 함수 ----------
+
+function pad(n) {
+  return n < 10 ? '0' + n : '' + n;
+}
+
+function toDateStr(date) {
+  return date.getFullYear() + '-' + pad(date.getMonth() + 1) + '-' + pad(date.getDate());
+}
+
+function toDate(dateStr) {
+  const p = dateStr.split('-');
+  return new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2]));
+}
+
+function todayStr() {
+  return toDateStr(new Date());
+}
+
+function addDays(dateStr, n) {
+  const date = toDate(dateStr);
+  date.setDate(date.getDate() + n);
+  return toDateStr(date);
+}
+
+// 두 날짜 사이 일수 (b - a)
+function dayDiff(a, b) {
+  return Number(((toDate(b) - toDate(a)) / 86400000).toFixed(0));
+}
+
+// '2026-11-30' → '11/30'
+function shortDate(dateStr) {
+  if (!dateStr) return '';
+  const d = toDate(dateStr);
+  return (d.getMonth() + 1) + '/' + d.getDate();
+}
+
+function escapeText(text) {
+  return String(text).split('&').join('&amp;').split('<').join('&lt;').split('>').join('&gt;').split('"').join('&quot;');
+}
+
+// ---------- 데이터 ----------
+
+class Task {
+  constructor(id, groupId) {
+    this.id = id;
+    this.groupId = groupId;
+    this.title = '새 작업';
+    this.owner = 0;          // 팀원 id (0 : 담당자 없음)
+    this.priority = 'normal';
+    this.start = todayStr();
+    this.end = addDays(todayStr(), 3);
+    this.type = 'plan';
+    this.status = 'todo';
+    this.progress = 0;       // 0 ~ 100
+    this.link = '';
+  }
+}
+
+let board = null;
+let view = 'table';
+let searchText = '';
+let ownerFilter = 'all';
+let calYear = 0;
+let calMonth = 0;
+let serverMode = false;
+let changeCount = 0;
+let saveTimer = null;
+let savingCount = 0;
+
+function makeSampleBoard() {
+  const t = todayStr();
+  const b = {
+    title: '팀 진행 보드',
+    members: [
+      { id: 1, name: '곽동근', color: MEMBER_COLORS[0] },
+      { id: 2, name: '팀원 B', color: MEMBER_COLORS[1] },
+      { id: 3, name: '팀원 C', color: MEMBER_COLORS[2] }
+    ],
+    groups: [
+      { id: 1, name: '1단계 · 기획', color: GROUP_COLORS[0], collapsed: false },
+      { id: 2, name: '2단계 · 개발', color: GROUP_COLORS[1], collapsed: false },
+      { id: 3, name: '3단계 · 발표 준비', color: GROUP_COLORS[2], collapsed: false }
+    ],
+    tasks: [],
+    nextId: 1,
+    theme: 'light'
+  };
+  const add = function (groupId, title, owner, priority, s, e, type, status, progress) {
+    const task = new Task(b.nextId, groupId);
+    b.nextId++;
+    task.title = title;
+    task.owner = owner;
+    task.priority = priority;
+    task.start = addDays(t, s);
+    task.end = addDays(t, e);
+    task.type = type;
+    task.status = status;
+    task.progress = progress;
+    b.tasks.push(task);
+  };
+  add(1, '주제 정하기 (다용도 캘린더)', 1, 'high', -14, -12, 'plan', 'done', 100);
+  add(1, '화면 설계 · 기능 목록', 2, 'normal', -12, -9, 'design', 'done', 100);
+  add(1, '역할 나누기 · GitHub 규칙', 3, 'low', -10, -9, 'doc', 'done', 100);
+  add(2, '달력 · 일정 기능', 1, 'high', -8, 2, 'dev', 'doing', 70);
+  add(2, '습관 · 지출 기능', 3, 'high', -8, 3, 'dev', 'doing', 50);
+  add(2, '실시간 공유 (socket.io)', 2, 'high', -3, 5, 'dev', 'stuck', 20);
+  add(2, '교통 정보 연결', 1, 'normal', -2, 1, 'dev', 'review', 90);
+  add(3, '발표 자료 만들기', 2, 'normal', 4, 9, 'present', 'todo', 0);
+  add(3, 'AI 사용 내역 정리', 3, 'normal', 5, 8, 'doc', 'todo', 0);
+  add(3, '시연 리허설', 1, 'low', 9, 10, 'present', 'todo', 0);
+  return b;
+}
+
+// 저장된 보드(그냥 객체) → Task 인스턴스로
+function restoreBoard(saved) {
+  board = saved;
+  board.tasks = saved.tasks.map((obj) => {
+    const task = new Task(obj.id, obj.groupId);
+    for (const key in obj) task[key] = obj[key];
+    return task;
+  });
+}
+
+function findTask(id) {
+  for (const task of board.tasks) {
+    if (task.id === id) return task;
+  }
+  return null;
+}
+
+function findMember(id) {
+  for (const m of board.members) {
+    if (m.id === id) return m;
+  }
+  return null;
+}
+
+function findGroup(id) {
+  for (const g of board.groups) {
+    if (g.id === id) return g;
+  }
+  return null;
+}
+
+// 화면에 보일 작업 (검색 · 담당자 필터)
+function visibleTasks(list) {
+  return list.filter((task) => {
+    if (searchText !== '' && task.title.indexOf(searchText) < 0) return false;
+    if (ownerFilter !== 'all' && String(task.owner) !== ownerFilter) return false;
+    return true;
+  });
+}
+
+function average(list) {
+  if (list.length === 0) return 0;
+  let sum = 0;
+  for (const task of list) sum += task.progress;
+  return Number((sum / list.length).toFixed(0));
+}
+
+// 마감까지 남은 날 표시
+function dueInfo(task) {
+  if (task.status === 'done') return { text: '✓ 완료', cls: 'done' };
+  const d = dayDiff(todayStr(), task.end);
+  if (d < 0) return { text: `${-d}일 지남`, cls: 'late' };
+  if (d === 0) return { text: '오늘 마감', cls: 'soon' };
+  if (d <= 2) return { text: `D-${d}`, cls: 'soon' };
+  return { text: `D-${d}`, cls: '' };
+}
+
+// ---------- 저장 ----------
+
+function markChanged() {
+  changeCount++;
+  if (serverMode) {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(saveBoard, 1000);
+  }
+  renderSaveState();
+}
+
+function saveBoard() {
+  document.getElementById('teamSaveData').value = JSON.stringify(board);
+  savingCount = changeCount;
+  document.getElementById('teamSaveForm').submit();
+}
+
+// 서버가 돌려준 <script>가 부르는 함수
+function onTeamSaved(ok, message) {
+  if (ok) {
+    changeCount -= savingCount;
+    if (changeCount < 0) changeCount = 0;
+  } else {
+    showToast('⚠️ 저장 실패 : ' + message);
+  }
+  renderSaveState();
+}
+
+function renderSaveState() {
+  const box = document.getElementById('saveState');
+  if (!serverMode) {
+    box.textContent = '📂 파일로 열어서 저장 안 됨';
+  } else {
+    box.textContent = changeCount > 0 ? '⏳ 저장 중…' : '💾 저장됨';
+  }
+}
+
+let toastTimer = null;
+function showToast(message) {
+  const toast = document.getElementById('toast');
+  toast.textContent = message;
+  toast.className = 'toast show';
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(function () {
+    toast.className = 'toast';
+  }, 2500);
+}
+
+// ---------- 수정 ----------
+
+function updateTask(id, key, value) {
+  const task = findTask(id);
+  if (key === 'progress') {
+    task.progress = Number(value);
+    if (task.progress === 100) task.status = 'done';
+    else if (task.status === 'done') task.status = 'doing';
+    else if (task.progress > 0 && task.status === 'todo') task.status = 'doing';
+  } else if (key === 'status') {
+    task.status = value;
+    if (value === 'done') task.progress = 100;
+    if (value === 'todo') task.progress = 0;
+  } else if (key === 'owner' || key === 'groupId') {
+    task[key] = Number(value);
+  } else if (key === 'start' || key === 'end') {
+    if (value === '') return render();
+    const start = key === 'start' ? value : task.start;
+    const end = key === 'end' ? value : task.end;
+    if (end < start) {
+      alert('마감일은 시작일과 같거나 뒤여야 해요.');
+      return render();
+    }
+    task[key] = value;
+  } else if (key === 'title') {
+    if (value.trim() === '') {
+      alert('작업 이름을 입력하세요.');
+      return render();
+    }
+    task.title = value.trim();
+  } else {
+    task[key] = value;
+  }
+  markChanged();
+  render();
+}
+
+// 진행도 막대를 끄는 동안 숫자만 바꿔 보여 주기
+function previewProgress(id, value) {
+  document.getElementById('prog' + id).textContent = value + '%';
+}
+
+function addTask(groupId) {
+  if (board.groups.length === 0) {
+    board.groups.push({ id: 1, name: '새 그룹', color: GROUP_COLORS[0], collapsed: false });
+  }
+  const group = groupId === 0 ? board.groups[0] : findGroup(groupId);
+  const task = new Task(board.nextId, group.id);
+  board.nextId++;
+  if (ownerFilter !== 'all') task.owner = Number(ownerFilter);
+  board.tasks.push(task);
+  group.collapsed = false;
+  markChanged();
+  if (view !== 'table') setView('table');
+  render();
+  showToast('➕ 새 작업을 추가했어요. 이름을 눌러 바꾸세요.');
+}
+
+function deleteTask(id) {
+  const task = findTask(id);
+  board.tasks = board.tasks.filter((t) => t.id !== id);
+  markChanged();
+  render();
+  showToast(`🗑️ "${task.title}" 삭제`);
+}
+
+// ---------- 그룹 ----------
+
+function nextGroupId() {
+  let max = 0;
+  for (const g of board.groups) {
+    if (g.id > max) max = g.id;
+  }
+  return max + 1;
+}
+
+function addGroup() {
+  const name = prompt('새 그룹 이름 (예: 4단계 · 마무리)', '');
+  if (name === null || name.trim() === '') return;
+  board.groups.push({ id: nextGroupId(), name: name.trim(), color: GROUP_COLORS[board.groups.length % GROUP_COLORS.length], collapsed: false });
+  markChanged();
+  render();
+}
+
+function renameGroup(id) {
+  const group = findGroup(id);
+  const name = prompt('그룹 이름', group.name);
+  if (name === null || name.trim() === '') return;
+  group.name = name.trim();
+  markChanged();
+  render();
+}
+
+function toggleGroup(id) {
+  const group = findGroup(id);
+  group.collapsed = !group.collapsed;
+  markChanged();
+  render();
+}
+
+function deleteGroup(id) {
+  const group = findGroup(id);
+  const count = board.tasks.filter((t) => t.groupId === id).length;
+  if (count > 0) {
+    const answer = prompt(`"${group.name}"의 작업 ${count}개도 함께 지워져요.\n지우려면 "삭제"라고 입력하세요.`, '');
+    if (answer !== '삭제') return;
+  }
+  board.groups = board.groups.filter((g) => g.id !== id);
+  board.tasks = board.tasks.filter((t) => t.groupId !== id);
+  markChanged();
+  render();
+}
+
+// ---------- 팀원 · 보드 ----------
+
+function checkNames(names) {
+  if (names.length === 0) throw new Error('팀원을 한 명 이상 입력하세요.');
+  if (names.length > 8) throw new Error('팀원은 8명까지만 넣을 수 있어요.');
+  for (const name of names) {
+    if (name.length > 10) throw new Error(`"${name}" : 이름은 10글자까지예요.`);
+  }
+}
+
+function manageMembers() {
+  const current = board.members.map((m) => m.name).join(', ');
+  const input = prompt('팀원 이름을 쉼표(,)로 구분해서 입력하세요.\n순서대로 기존 팀원 이름이 바뀌고, 빠진 사람의 작업은 "담당자 없음"이 돼요.', current);
+  if (input === null) return;
+  const names = input.split(',').map((n) => n.trim()).filter((n) => n !== '');
+  try {
+    checkNames(names);
+  } catch (error) {
+    alert(error.message);
+    return;
+  }
+
+  const members = [];
+  names.forEach((name, index) => {
+    if (index < board.members.length) {
+      const old = board.members[index];
+      members.push({ id: old.id, name: name, color: old.color });
+    } else {
+      let maxId = 0;
+      for (const m of board.members.concat(members)) {
+        if (m.id > maxId) maxId = m.id;
+      }
+      members.push({ id: maxId + 1, name: name, color: MEMBER_COLORS[index % MEMBER_COLORS.length] });
+    }
+  });
+  // 빠진 팀원의 작업은 담당자 없음
+  for (const task of board.tasks) {
+    let still = false;
+    for (const m of members) {
+      if (m.id === task.owner) still = true;
+    }
+    if (!still) task.owner = 0;
+  }
+  board.members = members;
+  ownerFilter = 'all';
+  markChanged();
+  render();
+  showToast('👤 팀원을 바꿨어요.');
+}
+
+function renameBoard() {
+  const name = prompt('보드 이름', board.title);
+  if (name === null || name.trim() === '') return;
+  board.title = name.trim();
+  markChanged();
+  render();
+}
+
+function resetBoard() {
+  const answer = prompt('모든 작업과 그룹을 지워요. (팀원은 남아요)\n비우려면 "비우기"라고 입력하세요.', '');
+  if (answer !== '비우기') return;
+  board.tasks = [];
+  board.groups = [{ id: 1, name: '새 그룹', color: GROUP_COLORS[0], collapsed: false }];
+  markChanged();
+  render();
+  showToast('🧹 보드를 비웠어요. + 새 작업으로 시작하세요.');
+}
+
+function toggleTheme() {
+  board.theme = board.theme === 'dark' ? 'light' : 'dark';
+  markChanged();
+  render();
+}
+
+function setView(name) {
+  view = name;
+  render();
+}
+
+function setSearch(text) {
+  searchText = text.trim();
+  render();
+}
+
+function setOwnerFilter(value) {
+  ownerFilter = value;
+  render();
+}
+
+function moveMonth(n) {
+  calMonth += n;
+  if (calMonth < 0) {
+    calMonth = 11;
+    calYear--;
+  } else if (calMonth > 11) {
+    calMonth = 0;
+    calYear++;
+  }
+  render();
+}
+
+// ---------- 화면 조각 ----------
+
+function avatar(ownerId, size) {
+  const m = findMember(ownerId);
+  if (m === null) return `<span class="avatar empty ${size || ''}" title="담당자 없음">?</span>`;
+  return `<span class="avatar ${size || ''}" style="background: ${m.color};" title="${escapeText(m.name)}">${escapeText(m.name.charAt(0))}</span>`;
+}
+
+// 색이 칠해진 선택칸 (우선순위 · 종류 · 상태)
+function pillSelect(task, key, table) {
+  const current = table[task[key]];
+  let html = `<td class="pill-cell" style="background: ${current.color};"><select onchange="updateTask(${task.id}, '${key}', this.value)">`;
+  for (const code in table) {
+    html += `<option value="${code}" ${code === task[key] ? 'selected' : ''}>${table[code].name}</option>`;
+  }
+  return html + '</select></td>';
+}
+
+// 분포 막대 : 항목마다 몇 개인지 색 막대로
+function distBar(list, key, table) {
+  if (list.length === 0) return '<div class="dist empty"></div>';
+  let html = '<div class="dist">';
+  for (const code in table) {
+    const count = list.filter((t) => t[key] === code).length;
+    if (count === 0) continue;
+    const width = (count / list.length * 100).toFixed(1);
+    html += `<span style="width: ${width}%; background: ${table[code].color};" title="${table[code].name} ${count}개"></span>`;
+  }
+  return html + '</div>';
+}
+
+function progressBar(value, id) {
+  const color = value === 100 ? '#00c875' : (value >= 50 ? '#579bfc' : '#fdab3d');
+  return `<div class="prog"><div class="prog-track"><div class="prog-fill" style="width: ${value}%; background: ${color};"></div></div><span ${id ? `id="prog${id}"` : ''}>${value}%</span></div>`;
+}
+
+// ---------- 팀 전체 요약 ----------
+
+function renderSummary() {
+  const tasks = board.tasks;
+  const done = tasks.filter((t) => t.status === 'done').length;
+  const late = tasks.filter((t) => t.status !== 'done' && t.end < todayStr()).length;
+  const stuck = tasks.filter((t) => t.status === 'stuck').length;
+
+  let html = `<div class="sum-main"><div class="sum-label">팀 전체 진행도</div><div class="sum-big">${average(tasks)}%</div>${progressBar(average(tasks))}`;
+  html += `<div class="sub">작업 ${tasks.length}개 · 완료 ${done} · ${late > 0 ? `<b class="late">늦음 ${late}</b> · ` : ''}${stuck > 0 ? `<b class="late">막힘 ${stuck}</b>` : '막힘 0'}</div></div>`;
+
+  html += '<div class="sum-people">';
+  for (const m of board.members) {
+    const mine = tasks.filter((t) => t.owner === m.id);
+    html += `<div class="sum-person" onclick="setOwnerFilter('${m.id}')" title="${escapeText(m.name)}의 작업만 보기">${avatar(m.id)}`;
+    html += `<div class="sum-person-body"><b>${escapeText(m.name)}</b><span class="sub">${mine.filter((t) => t.status === 'done').length}/${mine.length}개 완료</span>${progressBar(average(mine))}</div></div>`;
+  }
+  html += '</div>';
+  document.getElementById('teamSummary').innerHTML = html;
+}
+
+// ---------- 📋 표 ----------
+
+function renderTable() {
+  let html = '';
+  if (board.groups.length === 0) {
+    return '<p class="empty">그룹이 없어요. + 새 그룹 또는 + 새 작업을 눌러 시작하세요.</p>';
+  }
+  for (const group of board.groups) {
+    const all = board.tasks.filter((t) => t.groupId === group.id);
+    const list = visibleTasks(all);
+    html += `<section class="group" style="--gc: ${group.color};">`;
+    html += `<div class="group-head"><button class="icon" onclick="toggleGroup(${group.id})">${group.collapsed ? '▸' : '▾'}</button>`;
+    html += `<h2 onclick="renameGroup(${group.id})" title="눌러서 이름 바꾸기">${escapeText(group.name)}</h2><span class="sub">${all.length}개 · 평균 ${average(all)}%</span>`;
+    html += `<button class="icon del" onclick="deleteGroup(${group.id})" title="그룹 삭제">✕</button></div>`;
+    if (group.collapsed) {
+      html += '</section>';
+      continue;
+    }
+
+    html += '<div class="table-wrap"><table class="tb-table"><thead><tr>';
+    html += '<th class="c-title">작업</th><th>우선순위</th><th>담당자</th><th>시작일</th><th>마감일</th><th>종류</th><th>상태</th><th class="c-prog">진행도</th><th>남은 기간</th><th>링크</th><th></th>';
+    html += '</tr></thead><tbody>';
+
+    for (const task of list) {
+      const due = dueInfo(task);
+      html += `<tr class="${task.status === 'done' ? 'is-done' : ''}">`;
+      html += `<td class="c-title"><input type="text" value="${escapeText(task.title)}" maxlength="40" onchange="updateTask(${task.id}, 'title', this.value)"></td>`;
+      html += pillSelect(task, 'priority', PRIORITIES);
+      html += `<td class="c-owner">${avatar(task.owner)}<select onchange="updateTask(${task.id}, 'owner', this.value)"><option value="0">담당자 없음</option>`;
+      for (const m of board.members) {
+        html += `<option value="${m.id}" ${m.id === task.owner ? 'selected' : ''}>${escapeText(m.name)}</option>`;
+      }
+      html += '</select></td>';
+      html += `<td><input type="date" value="${task.start}" onchange="updateTask(${task.id}, 'start', this.value)"></td>`;
+      html += `<td><input type="date" value="${task.end}" onchange="updateTask(${task.id}, 'end', this.value)"></td>`;
+      html += pillSelect(task, 'type', TYPES);
+      html += pillSelect(task, 'status', STATUSES);
+      html += `<td class="c-prog">${progressBar(task.progress, task.id)}<input type="range" min="0" max="100" step="10" value="${task.progress}" oninput="previewProgress(${task.id}, this.value)" onchange="updateTask(${task.id}, 'progress', this.value)"></td>`;
+      html += `<td class="due ${due.cls}">${due.text}</td>`;
+      html += '<td class="c-link">';
+      if (task.link.indexOf('http') === 0) html += `<a href="${escapeText(task.link)}" target="_blank" title="${escapeText(task.link)}">🔗</a>`;
+      html += `<input type="text" value="${escapeText(task.link)}" placeholder="https://" onchange="updateTask(${task.id}, 'link', this.value)"></td>`;
+      html += `<td><button class="icon del" onclick="deleteTask(${task.id})" title="작업 삭제">✕</button></td></tr>`;
+    }
+    if (list.length === 0 && all.length > 0) {
+      html += '<tr><td colspan="11" class="empty">검색·필터에 맞는 작업이 없어요.</td></tr>';
+    }
+    html += `<tr class="add-row"><td colspan="11"><button class="link-btn" onclick="addTask(${group.id})">+ 작업 추가</button></td></tr>`;
+
+    // 그룹 요약줄
+    if (all.length > 0) {
+      let first = all[0].start;
+      let last = all[0].end;
+      for (const t of all) {
+        if (t.start < first) first = t.start;
+        if (t.end > last) last = t.end;
+      }
+      html += '<tr class="sum-row"><td></td>';
+      html += `<td>${distBar(all, 'priority', PRIORITIES)}</td><td></td>`;
+      html += `<td colspan="2"><span class="range-pill">${shortDate(first)} ~ ${shortDate(last)}</span></td>`;
+      html += `<td>${distBar(all, 'type', TYPES)}</td><td>${distBar(all, 'status', STATUSES)}</td>`;
+      html += `<td class="c-prog">${progressBar(average(all))}</td><td colspan="3"></td></tr>`;
+    }
+    html += '</tbody></table></div></section>';
+  }
+  return html;
+}
+
+// ---------- 👥 인원별 ----------
+
+function renderPeople() {
+  let html = '<div class="people-grid">';
+  const owners = board.members.map((m) => m.id);
+  owners.push(0);
+
+  for (const id of owners) {
+    const mine = board.tasks.filter((t) => t.owner === id);
+    if (id === 0 && mine.length === 0) continue;
+    const m = findMember(id);
+    const name = m === null ? '담당자 없음' : m.name;
+    const late = mine.filter((t) => t.status !== 'done' && t.end < todayStr()).length;
+
+    html += `<div class="person-card" style="--mc: ${m === null ? '#a5a8b5' : m.color};">`;
+    html += `<div class="person-head">${avatar(id, 'big')}<div><h3>${escapeText(name)}</h3>`;
+    html += `<span class="sub">작업 ${mine.length}개 · 완료 ${mine.filter((t) => t.status === 'done').length}${late > 0 ? ` · <b class="late">늦음 ${late}</b>` : ''}</span></div>`;
+    html += `<div class="person-pct">${average(mine)}%</div></div>`;
+    html += progressBar(average(mine));
+    html += `<div class="person-dist">${distBar(mine, 'status', STATUSES)}</div>`;
+
+    // 상태별 개수
+    html += '<div class="chips">';
+    for (const code in STATUSES) {
+      const count = mine.filter((t) => t.status === code).length;
+      if (count > 0) html += `<span class="chip" style="background: ${STATUSES[code].color};">${STATUSES[code].name} ${count}</span>`;
+    }
+    html += '</div>';
+
+    // 맡은 작업 (마감 빠른 순)
+    const sorted = [].concat(mine);
+    sorted.sort((a, b) => (a.end < b.end ? -1 : 1));
+    html += '<ul class="person-tasks">';
+    for (const task of sorted) {
+      const due = dueInfo(task);
+      html += `<li class="${task.status === 'done' ? 'is-done' : ''}"><span class="dot" style="background: ${STATUSES[task.status].color};"></span>`;
+      html += `<span class="pt-title">${escapeText(task.title)}</span><span class="pt-prog">${task.progress}%</span><span class="due ${due.cls}">${due.text}</span></li>`;
+    }
+    if (sorted.length === 0) html += '<li class="sub">맡은 작업이 없어요.</li>';
+    html += '</ul></div>';
+  }
+  return html + '</div>';
+}
+
+// ---------- 📅 캘린더 ----------
+
+function renderCalendar() {
+  const first = new Date(calYear, calMonth, 1);
+  const lastDay = new Date(calYear, calMonth + 1, 0).getDate();
+  const startPad = first.getDay();
+  const tasks = visibleTasks(board.tasks);
+
+  let html = '<div class="cal-head">';
+  html += '<button class="ghost" onclick="moveMonth(-1)">◀</button>';
+  html += `<h2>${calYear}년 ${calMonth + 1}월</h2>`;
+  html += '<button class="ghost" onclick="moveMonth(1)">▶</button>';
+  html += '<div class="legend">';
+  for (const m of board.members) {
+    html += `<span><i style="background: ${m.color};"></i>${escapeText(m.name)}</span>`;
+  }
+  html += '</div></div><div class="cal-grid">';
+  for (const w of WEEK) html += `<div class="cal-week">${w}</div>`;
+  for (let i = 0; i < startPad; i++) html += '<div class="cal-day blank"></div>';
+
+  for (let d = 1; d <= lastDay; d++) {
+    const dateStr = calYear + '-' + pad(calMonth + 1) + '-' + pad(d);
+    const today = dateStr === todayStr() ? ' today' : '';
+    html += `<div class="cal-day${today}"><span class="num">${d}</span>`;
+    for (const task of tasks) {
+      if (task.start > dateStr || task.end < dateStr) continue;
+      const m = findMember(task.owner);
+      const color = m === null ? '#a5a8b5' : m.color;
+      // 시작일, 그 달 1일, 매주 일요일에는 이름을 다시 보여 준다
+      const isStart = task.start === dateStr || d === 1 || toDate(dateStr).getDay() === 0;
+      const isEnd = task.end === dateStr;
+      const cls = (task.status === 'done' ? ' faded' : '') + (isEnd ? ' end' : '');
+      html += `<div class="cal-task${cls}" style="background: ${color};" title="${escapeText(task.title)} · ${STATUSES[task.status].name} ${task.progress}% · ${shortDate(task.start)}~${shortDate(task.end)}">`;
+      html += isStart ? `${escapeText(task.title)}${isEnd ? ' 🏁' : ''}` : (isEnd ? '🏁' : '&nbsp;');
+      html += '</div>';
+    }
+    html += '</div>';
+  }
+  return html + '</div><p class="sub">막대 색 = 담당자 · 🏁 = 마감일 · 흐린 막대 = 완료</p>';
+}
+
+// ---------- 전체 그리기 ----------
+
+function render() {
+  document.body.className = board.theme === 'dark' ? 'dark' : '';
+  document.getElementById('boardTitle').textContent = board.title;
+  document.title = board.title + ' · 다용도 캘린더';
+
+  for (const name of ['table', 'people', 'calendar']) {
+    const id = 'tab' + name.charAt(0).toUpperCase() + name.substring(1);
+    document.getElementById(id).className = view === name ? 'tab on' : 'tab';
+  }
+
+  // 담당자 필터
+  let options = `<option value="all">👥 모든 담당자</option>`;
+  for (const m of board.members) {
+    options += `<option value="${m.id}" ${String(m.id) === ownerFilter ? 'selected' : ''}>${escapeText(m.name)}만</option>`;
+  }
+  options += `<option value="0" ${ownerFilter === '0' ? 'selected' : ''}>담당자 없음만</option>`;
+  document.getElementById('ownerFilter').innerHTML = options;
+
+  renderSummary();
+  let html = '';
+  if (view === 'table') html = renderTable();
+  else if (view === 'people') html = renderPeople();
+  else html = renderCalendar();
+  document.getElementById('boardView').innerHTML = html;
+  renderSaveState();
+}
+
+// ---------- 시작 ----------
+
+window.onload = function () {
+  if (typeof savedTeam !== 'undefined') {
+    serverMode = true;
+    if (savedTeam !== null) restoreBoard(savedTeam);
+  }
+  if (board === null) board = makeSampleBoard();
+  const now = new Date();
+  calYear = now.getFullYear();
+  calMonth = now.getMonth();
+  render();
+  if (!serverMode) showToast('📂 파일로 열어서 저장은 안 돼요. npm start로 실행하세요.');
+};

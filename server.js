@@ -57,6 +57,30 @@ app.post('/save', (request, response) => {
   }
 });
 
+// 👥 팀 진행 보드 (team.html) : team.json에 저장 (작성: Claude / AI: 생성)
+const teamFile = __dirname + '/team.json';
+
+app.get('/team-data.js', (request, response) => {
+  let team = null;
+  try {
+    team = JSON.parse(fs.readFileSync(teamFile, 'utf8'));
+  } catch (error) {
+    team = null; // 아직 저장한 적 없음 → 예시 보드
+  }
+  response.type('application/javascript');
+  response.send('const savedTeam = ' + JSON.stringify(team) + ';');
+});
+
+app.post('/save-team', (request, response) => {
+  try {
+    const team = JSON.parse(request.body.data);
+    fs.writeFileSync(teamFile, JSON.stringify(team), 'utf8');
+    response.send('<script>parent.onTeamSaved(true, "");</script>');
+  } catch (error) {
+    response.send('<script>parent.onTeamSaved(false, "데이터 형식 오류");</script>');
+  }
+});
+
 // 🚆🚌 기차·버스 정보 (transit-api.js, .env의 API 키 사용)
 require('./transit-api')(app);
 

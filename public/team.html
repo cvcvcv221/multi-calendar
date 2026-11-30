@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>팀 진행 보드 · 다용도 캘린더</title>
+  <link rel="icon" href="img/logo.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="css/team.css">
+</head>
+<body>
+  <!-- =============================================
+       team.html : 👥 팀 진행 보드 (작성: Claude / AI: 생성)
+        - 작업마다 담당자 · 우선순위 · 날짜 · 종류 · 상태 · 진행도를 표로 관리
+        - 표 / 인원별 / 캘린더 세 가지 보기
+        - npm start로 실행하면 team.json에 자동 저장
+       ============================================= -->
+  <header class="tb-header">
+    <div class="tb-title">
+      <a href="index.html" class="back" title="캘린더로">←</a>
+      <img src="img/logo.svg" alt="" class="logo">
+      <div>
+        <h1 id="boardTitle" onclick="renameBoard()" title="눌러서 이름 바꾸기">팀 진행 보드</h1>
+        <p class="sub" id="boardDesc">ICT융합공학 기말 팀과제 · 누가 무엇을 얼마나 했는지 한눈에</p>
+      </div>
+    </div>
+    <div class="tb-tools">
+      <span id="saveState" class="save-state"></span>
+      <button class="ghost" onclick="toggleTheme()" title="다크 모드">🌙</button>
+    </div>
+  </header>
+
+  <!-- 보기 탭 -->
+  <nav class="tb-tabs">
+    <button id="tabTable" class="tab on" onclick="setView('table')">📋 표</button>
+    <button id="tabPeople" class="tab" onclick="setView('people')">👥 인원별</button>
+    <button id="tabCalendar" class="tab" onclick="setView('calendar')">📅 캘린더</button>
+  </nav>
+
+  <!-- 도구줄 -->
+  <div class="tb-toolbar">
+    <button class="primary" onclick="addTask(0)">+ 새 작업</button>
+    <button class="ghost" onclick="addGroup()">+ 새 그룹</button>
+    <input id="searchBox" type="text" placeholder="🔍 작업 검색" onkeyup="setSearch(this.value)">
+    <select id="ownerFilter" onchange="setOwnerFilter(this.value)"></select>
+    <button class="ghost" onclick="manageMembers()">👤 팀원 관리</button>
+    <button class="ghost danger" onclick="resetBoard()">🧹 비우기</button>
+  </div>
+
+  <!-- 팀 전체 진행도 -->
+  <section id="teamSummary" class="tb-summary"></section>
+
+  <!-- 보기 내용 -->
+  <main id="boardView"></main>
+
+  <!-- 자동 저장 : 숨은 form → 숨은 iframe (화면 이동 없음) -->
+  <form id="teamSaveForm" action="/save-team" method="post" target="teamSaveFrame" style="display: none;">
+    <input type="hidden" name="data" id="teamSaveData">
+  </form>
+  <iframe name="teamSaveFrame" title="자동 저장" style="display: none;"></iframe>
+
+  <div id="toast" class="toast"></div>
+
+  <!-- 서버로 실행하면 저장된 보드를 savedTeam 변수로 받는다 (파일로 열면 없음) -->
+  <script src="team-data.js"></script>
+  <script src="js/team.js"></script>
+</body>
+</html>
