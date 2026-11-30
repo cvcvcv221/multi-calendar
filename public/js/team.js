@@ -6,7 +6,7 @@
 //  - 📅 캘린더 : 작업 기간을 달력에 담당자 색으로
 //  - 서버로 실행하면 바뀐 뒤 1초 뒤 team.json에 자동 저장 (숨은 form → 숨은 iframe)
 //  - 같은 와이파이의 팀원도 접속 가능 : 10초마다 최신 보드를 불러오고, 덮어쓰기는 버전 번호로 막는다
-//  - 👤 로그인한 팀원만 들어올 수 있고 (login.html), 들어온 사람은 모두 수정 가능
+//  - 👥 팀즈처럼 : 로그인한 뒤 팀 코드로 참가하거나 새 팀을 만들고, 그 팀 사람만 보고 고칠 수 있다
 // ※ 교재 범위 문법만 사용 (Math, addEventListener, fetch, localStorage 사용 안 함)
 // =============================================
 
@@ -241,6 +241,7 @@ function saveBoard() {
     return;
   }
   document.getElementById('teamSaveData').value = JSON.stringify(board);
+  document.getElementById('teamSaveTeam').value = serverInfo.team.id;
   savingCount = changeCount;
   saving = true;
   document.getElementById('teamSaveForm').submit();
@@ -274,7 +275,7 @@ function syncBoard() {
   if (changeCount > 0 || saving) return;
   const focused = document.activeElement;
   if (focused && (focused.tagName === 'INPUT' || focused.tagName === 'SELECT')) return;
-  document.getElementById('teamSyncFrame').src = '/team-sync?t=' + Date.now();
+  document.getElementById('teamSyncFrame').src = '/team-sync?team=' + serverInfo.team.id + '&t=' + Date.now();
 }
 
 function onTeamSynced(latest) {
@@ -508,21 +509,20 @@ function toggleTheme() {
   render();
 }
 
-// 팀원 초대 안내 : 접속 주소 + 팀 가입 코드
+// 팀원 초대 안내 : 접속 주소 + 팀 코드 + 팀원 목록
 function renderShareInfo() {
   const box = document.getElementById('shareInfo');
-  if (typeof serverInfo === 'undefined') {
+  if (typeof serverInfo === 'undefined' || serverInfo.team === null) {
     box.innerHTML = '';
     return;
   }
-  let html = '📡 팀원 초대 : ';
+  const team = serverInfo.team;
+  let html = `👥 <b>${escapeText(team.name)}</b> 팀 코드 <b class="share-url team-code">${escapeText(team.code)}</b> `;
+  html += '<span class="sub">← 팀원이 로그인한 뒤 👥 팀 보드에서 이 코드로 참가해요';
   if (serverInfo.urls.length > 0) {
-    html += '같은 와이파이에서 ' + serverInfo.urls.map((url) => `<b class="share-url">${escapeText(url)}</b>`).join(' 또는 ') + ' 접속 → 회원가입 → ';
-  } else {
-    html += '(와이파이에 연결되면 접속 주소가 나와요) 회원가입 때 ';
+    html += ' · 같은 와이파이 접속 주소 ' + serverInfo.urls.map((url) => `<b class="share-url">${escapeText(url)}</b>`).join(' 또는 ');
   }
-  html += `팀 가입 코드 <b class="share-url">${escapeText(serverInfo.inviteCode)}</b> 입력`;
-  html += ` <span class="sub">· 가입한 사람 ${serverInfo.accounts.length}명 : ${serverInfo.accounts.map((n) => escapeText(n)).join(', ')}</span>`;
+  html += `</span><br><span class="sub">팀원 ${team.members.length}명 : ${team.members.map((n) => escapeText(n)).join(', ')}</span>`;
   box.innerHTML = html;
 }
 
@@ -799,7 +799,7 @@ function render() {
   renderAuth();
 }
 
-// ---------- 👤 로그인한 사람 ----------
+// ---------- 👤 로그인한 사람 · 👥 팀 (팀즈처럼) ----------
 
 function renderAuth() {
   const box = document.getElementById('authBox');
@@ -807,12 +807,107 @@ function renderAuth() {
     box.innerHTML = '';
     return;
   }
-  box.innerHTML = `<span class="admin-badge">👤 ${escapeText(serverInfo.user.name)}${serverInfo.user.owner ? ' 👑' : ''}</span>` +
-    '<button class="ghost" onclick="logout()">로그아웃</button>';
+  let html = '';
+  if (serverInfo.team !== null) {
+    // 팀 바꾸기
+    html += '<select class="team-select" onchange="switchTeam(this.value)" title="팀 바꾸기">';
+    for (const team of serverInfo.teams) {
+      html += `<option value="${escapeText(team.id)}" ${team.id === serverInfo.team.id ? 'selected' : ''}>👥 ${escapeText(team.name)}</option>`;
+    }
+    html += '</select>';
+    html += '<button class="ghost" onclick="toggleJoinPanel()" title="다른 팀 참가 / 새 팀 만들기">+ 팀</button>';
+    html += '<button class="ghost" onclick="leaveTeam()" title="이 팀에서 나가기">나가기</button>';
+  }
+  html += `<span class="admin-badge">👤 ${escapeText(serverInfo.user.name)}</span>`;
+  html += '<button class="ghost" onclick="logout()">로그아웃</button>';
+  box.innerHTML = html;
+}
+
+// 팀 참가 / 만들기 화면 (form을 서버로 보내면 팀 보드로 돌아온다)
+function makeJoinHtml() {
+  let html = '<div class="join-wrap">';
+  html += '<div class="join-card"><div class="join-icon">🔑</div><h2>팀 코드로 참가</h2>';
+  html += '<p class="sub">팀원에게 받은 6자리 팀 코드를 입력하세요.</p>';
+  html += '<form action="/team/join" method="post" onsubmit="return checkCode()"><input type="text" name="code" id="joinCode" maxlength="6" placeholder="예: K7M2QX" autocomplete="off"><button type="submit" class="primary">참가하기</button></form></div>';
+  html += '<div class="join-card"><div class="join-icon">➕</div><h2>새 팀 만들기</h2>';
+  html += '<p class="sub">만들면 팀 코드가 생겨요. 팀원에게 알려 주세요.</p>';
+  html += '<form action="/team/create" method="post" onsubmit="return checkTeamName()"><input type="text" name="name" id="newTeamName" maxlength="20" placeholder="팀 이름 (예: ICT 기말 3조)"><button type="submit" class="primary">만들기</button></form></div>';
+  return html + '</div>';
+}
+
+function checkCode() {
+  if (document.getElementById('joinCode').value.trim().length !== 6) {
+    alert('팀 코드 6자리를 입력하세요.');
+    return false;
+  }
+  return true;
+}
+
+function checkTeamName() {
+  if (document.getElementById('newTeamName').value.trim() === '') {
+    alert('팀 이름을 입력하세요.');
+    return false;
+  }
+  return true;
+}
+
+function toggleJoinPanel() {
+  const panel = document.getElementById('joinPanel');
+  if (panel.style.display === 'none') {
+    panel.innerHTML = makeJoinHtml() + '<button class="ghost close-join" onclick="toggleJoinPanel()">닫기</button>';
+    panel.style.display = 'block';
+  } else {
+    panel.style.display = 'none';
+  }
+}
+
+function switchTeam(teamId) {
+  document.getElementById('switchTeamId').value = teamId;
+  document.getElementById('switchForm').submit();
+}
+
+function leaveTeam() {
+  const team = serverInfo.team;
+  const answer = prompt(`"${team.name}" 팀에서 나갈까요? 팀 보드는 남은 팀원에게 그대로 남아요.\n나가려면 "나가기"라고 입력하세요.`, '');
+  if (answer !== '나가기') return;
+  document.getElementById('leaveTeamId').value = team.id;
+  document.getElementById('leaveForm').submit();
 }
 
 function logout() {
   document.getElementById('logoutForm').submit();
+}
+
+// 그 팀 사람이 아닌데 저장하려고 함 (팀에서 나간 경우 등) → 서버 내용으로 되돌리기
+function onTeamDenied() {
+  saving = false;
+  clearTimeout(saveTimer);
+  changeCount = 0;
+  showToast('🔒 이 팀에서 나갔거나 권한이 없어서 저장하지 못했어요.');
+  setTimeout(function () {
+    location.href = '/team.html';
+  }, 1200);
+}
+
+// 아직 팀이 없을 때 : 보드 대신 참가 / 만들기 화면만
+function renderNoTeam() {
+  for (const id of ['boardTabs', 'boardToolbar', 'teamSummary', 'shareInfo']) {
+    document.getElementById(id).style.display = 'none';
+  }
+  document.getElementById('boardTitle').textContent = '팀 보드';
+  document.getElementById('boardView').innerHTML =
+    `<div class="no-team"><h2>👋 ${escapeText(serverInfo.user.name)}님, 아직 들어간 팀이 없어요</h2>` +
+    '<p class="sub">팀원에게 팀 코드를 받아 참가하거나, 새 팀을 만들어 코드를 나눠 주세요.</p></div>' + makeJoinHtml();
+  renderAuth();
+}
+
+// 주소의 ?msg=... (팀 참가·만들기 결과)
+function queryMessage() {
+  const text = location.search.substring(1);
+  for (const part of text.split('&')) {
+    if (part.indexOf('msg=') === 0) return decodeURIComponent(part.substring(4).split('+').join(' '));
+  }
+  return '';
 }
 
 // ---------- 시작 ----------
@@ -820,9 +915,24 @@ function logout() {
 window.onload = function () {
   if (typeof savedTeam !== 'undefined') {
     serverMode = true;
+    const message = queryMessage();
+    if (message !== '') showToast(message);
+    if (serverInfo.team === null) {
+      renderNoTeam(); // 팀이 없으면 참가 / 만들기부터
+      return;
+    }
     if (savedTeam !== null) restoreBoard(savedTeam);
   }
-  if (board === null) board = makeSampleBoard();
+  if (board === null) {
+    board = makeSampleBoard();
+    if (serverMode) {
+      // 새로 만든 팀 : 예시 대신 팀 이름 · 팀원으로 빈 보드
+      board.title = serverInfo.team.name;
+      board.tasks = [];
+      board.groups = [{ id: 1, name: '할 일', color: GROUP_COLORS[0], collapsed: false }];
+      board.members = serverInfo.team.members.map((name, index) => ({ id: index + 1, name: name, color: MEMBER_COLORS[index % MEMBER_COLORS.length] }));
+    }
+  }
   const now = new Date();
   calYear = now.getFullYear();
   calMonth = now.getMonth();

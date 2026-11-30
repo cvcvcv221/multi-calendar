@@ -33,16 +33,21 @@
   </header>
 
   <form id="logoutForm" action="/logout" method="post" style="display: none;"></form>
+  <!-- 👥 팀 바꾸기 · 나가기 (팀즈처럼) -->
+  <form id="switchForm" action="/team/switch" method="post" style="display: none;"><input type="hidden" name="teamId" id="switchTeamId"></form>
+  <form id="leaveForm" action="/team/leave" method="post" style="display: none;"><input type="hidden" name="teamId" id="leaveTeamId"></form>
+  <!-- 팀 참가 / 만들기 (팀이 있을 때 + 팀 버튼으로 열기) -->
+  <section id="joinPanel" class="join-panel" style="display: none;"></section>
 
   <!-- 보기 탭 -->
-  <nav class="tb-tabs">
+  <nav class="tb-tabs" id="boardTabs">
     <button id="tabTable" class="tab on" onclick="setView('table')">📋 표</button>
     <button id="tabPeople" class="tab" onclick="setView('people')">👥 인원별</button>
     <button id="tabCalendar" class="tab" onclick="setView('calendar')">📅 캘린더</button>
   </nav>
 
   <!-- 도구줄 -->
-  <div class="tb-toolbar">
+  <div class="tb-toolbar" id="boardToolbar">
     <button class="primary edit-only" onclick="addTask(0)">+ 새 작업</button>
     <button class="ghost edit-only" onclick="addGroup()">+ 새 그룹</button>
     <input id="searchBox" type="text" placeholder="🔍 작업 검색" onkeyup="setSearch(this.value)">
@@ -63,6 +68,7 @@
   <!-- 자동 저장 : 숨은 form → 숨은 iframe (화면 이동 없음) -->
   <form id="teamSaveForm" action="/save-team" method="post" target="teamSaveFrame" style="display: none;">
     <input type="hidden" name="data" id="teamSaveData">
+    <input type="hidden" name="teamId" id="teamSaveTeam">
   </form>
   <iframe name="teamSaveFrame" title="자동 저장" style="display: none;"></iframe>
   <!-- 10초마다 최신 보드 확인 -->

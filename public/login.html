@@ -36,13 +36,13 @@
 
     <!-- 회원가입 -->
     <form id="signupForm" action="/signup" method="post" onsubmit="return checkSignup()" style="display: none;">
-      <p id="firstNote" class="note" style="display: none;">👑 첫 번째 계정이에요. 가입하면 <b>방장</b>이 되고, 지금까지 쓰던 캘린더 내용을 이어받아요.</p>
+      <p id="firstNote" class="note" style="display: none;">👋 첫 번째 계정이에요. 지금까지 이 컴퓨터에서 쓰던 캘린더와 팀 보드를 이어받아요.</p>
       <label>이름 <input type="text" name="name" id="signupName" maxlength="10" placeholder="팀에서 보일 이름 (예: 곽동근)"></label>
       <label>아이디 <input type="text" name="id" id="signupId" maxlength="20" autocomplete="username" placeholder="영문·숫자 3~20글자"></label>
       <label>비밀번호 <input type="password" name="password" id="signupPassword" autocomplete="new-password" placeholder="4글자 이상"></label>
       <label>비밀번호 확인 <input type="password" name="confirm" id="signupConfirm" autocomplete="new-password"></label>
-      <label id="codeRow">팀 가입 코드 <input type="text" name="code" id="signupCode" maxlength="6" placeholder="6자리 숫자 (팀원에게 받기)"></label>
       <button type="submit" class="primary">가입하고 시작하기</button>
+      <p class="sub">팀은 가입한 뒤 👥 팀 보드에서 팀 코드로 참가하거나 새로 만들 수 있어요.</p>
     </form>
 
     <p class="foot sub">로그인하면 7일 동안 유지돼요 · 비밀번호는 알아볼 수 없게 바꿔서 저장해요</p>

@@ -75,14 +75,14 @@ app.post('/save', (request, response) => {
   }
 });
 
-// ---------- 👥 팀 진행 보드 (team.html) : team.json, 로그인한 사람 모두 같이 (작성: Claude / AI: 생성) ----------
+// ---------- 👥 팀 진행 보드 (team.html) : 팀마다 team_팀id.json (작성: Claude / AI: 생성) ----------
+//  - 그 팀에 참가한 사람만 보고 고칠 수 있다 (팀 참가·만들기는 auth.js)
 //  - 여러 명이 같이 쓰므로 version 번호로 덮어쓰기를 막는다
 //    (내가 불러온 뒤 다른 사람이 먼저 저장했으면 저장하지 않고 최신 보드를 돌려준다)
-const teamFile = __dirname + '/team.json';
 
-function readTeam() {
+function readTeamBoard(teamId) {
   try {
-    return JSON.parse(fs.readFileSync(teamFile, 'utf8'));
+    return JSON.parse(fs.readFileSync(auth.teamFileOf(teamId), 'utf8'));
   } catch (error) {
     return null; // 아직 저장한 적 없음 → 예시 보드
   }
@@ -101,25 +101,35 @@ function shareUrls() {
 }
 
 app.get('/team-data.js', (request, response) => {
+  const team = auth.teamInfo(request);
   response.type('application/javascript');
-  response.send('const savedTeam = ' + safeJson(readTeam()) + ';\n' +
+  response.send('const savedTeam = ' + safeJson(team === null ? null : readTeamBoard(team.id)) + ';\n' +
     'const serverInfo = ' + safeJson({
       user: auth.currentUser(request),
-      urls: shareUrls(),
-      inviteCode: auth.inviteCode(),
-      accounts: auth.memberNames()
+      team: team,
+      teams: auth.myTeams(request),
+      urls: shareUrls()
     }) + ';');
 });
 
 // 최신 보드 가져오기 (10초마다 숨은 iframe으로)
 app.get('/team-sync', (request, response) => {
-  response.send('<script>parent.onTeamSynced(' + safeJson(readTeam()) + ');</script>');
+  const user = auth.currentUser(request);
+  const teamId = String(request.query.team || '');
+  if (!auth.isMember(user.id, teamId)) return response.send('<script>parent.location.href = "/team.html";</script>');
+  response.send('<script>parent.onTeamSynced(' + safeJson(readTeamBoard(teamId)) + ');</script>');
 });
 
 app.post('/save-team', (request, response) => {
+  const user = auth.currentUser(request);
+  const teamId = String(request.body.teamId || '');
+  if (!auth.isMember(user.id, teamId)) {
+    // 그 팀 사람이 아니면 저장하지 않는다
+    return response.send('<script>parent.onTeamDenied();</script>');
+  }
   try {
     const team = JSON.parse(request.body.data);
-    const current = readTeam();
+    const current = readTeamBoard(teamId);
     const currentVersion = current === null ? 0 : (current.version || 0);
     if ((team.version || 0) !== currentVersion) {
       // 다른 사람이 먼저 저장함 → 저장하지 않고 최신 보드를 보내 준다
@@ -127,7 +137,7 @@ app.post('/save-team', (request, response) => {
       return;
     }
     team.version = currentVersion + 1;
-    fs.writeFileSync(teamFile, JSON.stringify(team), 'utf8');
+    fs.writeFileSync(auth.teamFileOf(teamId), JSON.stringify(team), 'utf8');
     response.send('<script>parent.onTeamSaved(true, "", ' + team.version + ');</script>');
   } catch (error) {
     response.send('<script>parent.onTeamSaved(false, "데이터 형식 오류", 0);</script>');

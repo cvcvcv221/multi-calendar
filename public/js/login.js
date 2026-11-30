@@ -48,10 +48,6 @@ function validateSignup() {
   if (id.length < 3) throw new Error('아이디는 3글자 이상이에요.');
   if (password.length < 4) throw new Error('비밀번호는 4글자 이상으로 정하세요.');
   if (password !== confirm) throw new Error('두 비밀번호가 달라요.');
-  const first = typeof loginInfo !== 'undefined' && loginInfo.firstUser;
-  if (!first && document.getElementById('signupCode').value.trim().length !== 6) {
-    throw new Error('팀 가입 코드 6자리를 입력하세요.');
-  }
 }
 
 function checkSignup() {
@@ -68,10 +64,9 @@ window.onload = function () {
   const query = readQuery();
   const first = typeof loginInfo !== 'undefined' && loginInfo.firstUser;
 
-  // 첫 계정이면 가입 코드가 필요 없다
+  // 첫 계정이면 지금까지 쓰던 데이터를 이어받는다고 알려 주기
   if (first) {
     document.getElementById('firstNote').style.display = 'block';
-    document.getElementById('codeRow').style.display = 'none';
   }
 
   showMode(query.mode === 'signup' || (first && query.mode !== 'login') ? 'signup' : 'login');

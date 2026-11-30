@@ -157,3 +157,18 @@ body.readonly .pill-cell select:disabled { color: #fff; -webkit-text-fill-color:
 body.readonly .c-prog input[type="range"] { display: none; }
 .ghost-link { text-decoration: none; color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; font-size: 13px; white-space: nowrap; }
 .ghost-link:hover { border-color: var(--primary); color: var(--primary); }
+
+/* 👥 팀 참가 / 만들기 (팀즈처럼) */
+.team-select { padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); font-weight: 700; max-width: 180px; }
+.team-code { font-size: 15px; letter-spacing: 2px; background: var(--card); padding: 1px 8px; border-radius: 6px; border: 1px dashed var(--primary); }
+.no-team { text-align: center; margin: 30px 0 18px; }
+.no-team h2 { font-size: 22px; margin-bottom: 6px; }
+.join-wrap { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; max-width: 760px; margin: 0 auto; }
+.join-card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 22px; text-align: center; display: flex; flex-direction: column; gap: 8px; }
+.join-icon { font-size: 34px; }
+.join-card h2 { font-size: 18px; }
+.join-card form { display: flex; flex-direction: column; gap: 8px; margin-top: 6px; }
+.join-card input { padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); font-size: 16px; text-align: center; }
+#joinCode { text-transform: uppercase; letter-spacing: 4px; font-weight: 700; }
+.join-panel { position: relative; margin-bottom: 16px; padding: 16px; border-radius: 16px; background: var(--soft); border: 1px solid var(--line); }
+.close-join { position: absolute; top: 10px; right: 10px; }
