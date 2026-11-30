@@ -168,6 +168,22 @@ function searchTrains() {
   renderTransit();
 }
 
+// 카드 안에서 날짜 바꾸기 : 달력 선택 날짜도 같이 바뀌고, 이미 조회했으면 바로 다시 조회
+function changeTrainDate(dateStr) {
+  if (dateStr === '') return;
+  if (dateStr < todayStr()) {
+    alert('지난 날짜의 시간표는 볼 수 없어요.');
+    renderTransit();
+    return;
+  }
+  selectDate(dateStr); // calendar.js : 달력 이동 + render()
+  if (transit.searched) searchTrains();
+}
+
+function moveTrainDate(days) {
+  changeTrainDate(addDays(selectedDate, days));
+}
+
 // 20261128061000 → '06:10'
 function trainTime(value) {
   const text = String(value);
@@ -279,8 +295,12 @@ function makeTrainHtml() {
   html += '<span class="tr-arrow">→</span>';
   html += '<span class="tr-label">도착</span>' + makeSelect(transit.trainCities, 'citycode', 'cityname', transit.arrCity, "changeTrainCity('arr', this.value)");
   html += makeSelect(arrList, 'nodeid', 'nodename', transit.arrStation, "changeStation('arr', this.value)");
-  html += `<button class="small primary" onclick="searchTrains()">${formatDateKor(selectedDate)} 시간표</button>`;
-  html += '</div><p class="sub">날짜는 달력에서 고른 날이에요. 열차를 누르면 그날 일정으로 들어가요.</p>';
+  html += '</div><div class="tr-form">';
+  html += `<button class="small" onclick="moveTrainDate(-1)" title="전날">◀</button>`;
+  html += `<input type="date" value="${selectedDate}" onchange="changeTrainDate(this.value)">`;
+  html += `<button class="small" onclick="moveTrainDate(1)" title="다음 날">▶</button>`;
+  html += `<button class="small primary" onclick="searchTrains()">🔍 ${formatDateKor(selectedDate)} 시간표</button>`;
+  html += '</div><p class="sub">날짜를 바꾸면 달력도 같이 그 날로 가요. 열차의 + 일정을 누르면 그날 일정으로 들어가요.</p>';
 
   if (transit.searched) {
     if (transit.trains.length === 0) {
