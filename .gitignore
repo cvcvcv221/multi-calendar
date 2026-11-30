@@ -8,7 +8,10 @@ node_modules/
 data.json
 team.json
 
-# 팀 보드 관리자 비밀번호 (해시)
+# 계정 · 로그인 · 사람별 캘린더 (각자 컴퓨터에만)
+users.json
+sessions.json
+data_*.json
 team-admin.json
 
 # 맥/윈도우 시스템 파일

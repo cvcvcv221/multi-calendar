@@ -163,8 +163,17 @@ window.onload = function () {
   updateClock();
   setInterval(updateClock, 1000);
 
+  // 👤 로그인한 사람 표시 (작성: Claude / AI: 생성)
+  if (typeof currentUser !== 'undefined' && currentUser !== null) {
+    document.getElementById('userBox').innerHTML =
+      `<span class="user-name">👤 ${escapeText(currentUser.name)}${currentUser.owner ? ' 👑' : ''}</span>` +
+      '<button class="ghost" onclick="document.getElementById(\'logoutForm\').submit()">로그아웃</button>';
+  }
+
   // 저장 후 돌아왔을 때 (주소가 /?saved=1)
-  if (location.search.indexOf('saved') >= 0) {
+  if (location.search.indexOf('welcome') >= 0) {
+    showToast(`👋 ${currentUser.name}님, 환영해요! 이 캘린더는 나만 볼 수 있어요.`);
+  } else if (location.search.indexOf('saved') >= 0) {
     showToast('💾 저장했어요!');
   } else if (!serverMode) {
     showToast('📂 파일로 열어서 저장은 안 돼요. (README 참고)');

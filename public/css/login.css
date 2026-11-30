@@ -1,0 +1,27 @@
+/* =============================================
+   login.css : 👤 로그인 화면 (작성: Claude / AI: 생성)
+   ============================================= */
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  font-family: -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
+  min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px;
+  background: linear-gradient(135deg, #eaf1ff 0%, #f6efff 50%, #eafaf1 100%); color: #1f2430;
+}
+.login-card { width: 100%; max-width: 400px; background: #fff; border-radius: 20px; padding: 32px 28px 22px; box-shadow: 0 20px 60px rgba(40, 60, 120, 0.15); }
+.brand { text-align: center; margin-bottom: 20px; }
+.brand .logo { width: 64px; height: 64px; }
+.brand h1 { font-size: 26px; margin: 8px 0 4px; }
+.sub { color: #8a90a0; font-size: 13px; }
+.tabs { display: flex; background: #f1f3f8; border-radius: 12px; padding: 4px; margin-bottom: 16px; }
+.tab { flex: 1; border: none; background: transparent; padding: 9px 0; border-radius: 9px; font: inherit; font-weight: 700; color: #8a90a0; cursor: pointer; }
+.tab.on { background: #fff; color: #1f2430; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08); }
+form { display: flex; flex-direction: column; gap: 12px; }
+label { display: flex; flex-direction: column; gap: 5px; font-size: 13px; font-weight: 600; color: #5b6170; }
+input { font: inherit; font-size: 16px; padding: 11px 12px; border: 1px solid #dfe2ea; border-radius: 10px; outline: none; color: #1f2430; }
+input:focus { border-color: #4f8ef7; box-shadow: 0 0 0 3px rgba(79, 142, 247, 0.18); }
+button.primary { margin-top: 4px; padding: 12px; border: none; border-radius: 10px; background: #4f8ef7; color: #fff; font: inherit; font-weight: 700; font-size: 16px; cursor: pointer; }
+button.primary:hover { background: #3d7ce6; }
+.message { margin-bottom: 12px; padding: 10px 12px; border-radius: 10px; font-size: 14px; background: #fdecee; color: #c0293f; }
+.message.good { background: #e6f8ef; color: #0a7a47; }
+.note { font-size: 13px; line-height: 1.5; padding: 10px 12px; border-radius: 10px; background: #fff7e0; }
+.foot { text-align: center; margin-top: 16px; }

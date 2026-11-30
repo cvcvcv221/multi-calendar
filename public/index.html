@@ -17,6 +17,9 @@
     <div class="toolbar">
       <span id="clock" class="clock"></span>
       <a href="team.html" class="team-link" title="팀원별 진행도 보드">👥 팀 보드</a>
+      <!-- 👤 로그인한 사람 · 로그아웃 (서버로 실행할 때만) -->
+      <span id="userBox" class="user-box"></span>
+      <form id="logoutForm" action="/logout" method="post" style="display: none;"></form>
       <button id="undoBtn" class="ghost" style="display: none;">↩️ 되돌리기</button>
       <button id="themeBtn" class="ghost" title="다크 모드">🌙</button>
       <!-- 저장 : form을 서버로 보내면 server.js가 data.json 파일에 쓴다 -->

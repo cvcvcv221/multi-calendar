@@ -155,3 +155,5 @@ body.readonly .tb-title h1 { cursor: default; }
 body.readonly .tb-table td input:disabled, body.readonly .tb-table td select:disabled { opacity: 1; cursor: default; color: inherit; -webkit-text-fill-color: currentColor; }
 body.readonly .pill-cell select:disabled { color: #fff; -webkit-text-fill-color: #fff; }
 body.readonly .c-prog input[type="range"] { display: none; }
+.ghost-link { text-decoration: none; color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; font-size: 13px; white-space: nowrap; }
+.ghost-link:hover { border-color: var(--primary); color: var(--primary); }

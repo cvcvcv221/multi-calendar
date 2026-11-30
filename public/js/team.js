@@ -6,7 +6,7 @@
 //  - 📅 캘린더 : 작업 기간을 달력에 담당자 색으로
 //  - 서버로 실행하면 바뀐 뒤 1초 뒤 team.json에 자동 저장 (숨은 form → 숨은 iframe)
 //  - 같은 와이파이의 팀원도 접속 가능 : 10초마다 최신 보드를 불러오고, 덮어쓰기는 버전 번호로 막는다
-//  - 🔒 관리자만 수정 : 로그인 안 한 사람은 보기 전용 (서버도 저장을 거절)
+//  - 👤 로그인한 팀원만 들어올 수 있고 (login.html), 들어온 사람은 모두 수정 가능
 // ※ 교재 범위 문법만 사용 (Math, addEventListener, fetch, localStorage 사용 안 함)
 // =============================================
 
@@ -508,24 +508,22 @@ function toggleTheme() {
   render();
 }
 
-// 이 컴퓨터(서버)에서 열었으면 팀원에게 알려 줄 주소를 보여 준다
+// 팀원 초대 안내 : 접속 주소 + 팀 가입 코드
 function renderShareInfo() {
   const box = document.getElementById('shareInfo');
   if (typeof serverInfo === 'undefined') {
     box.innerHTML = '';
     return;
   }
-  if (!serverInfo.local) {
-    box.innerHTML = '👥 팀 공유 보드에 접속했어요 · 10초마다 자동으로 새로 불러와요';
-    return;
+  let html = '📡 팀원 초대 : ';
+  if (serverInfo.urls.length > 0) {
+    html += '같은 와이파이에서 ' + serverInfo.urls.map((url) => `<b class="share-url">${escapeText(url)}</b>`).join(' 또는 ') + ' 접속 → 회원가입 → ';
+  } else {
+    html += '(와이파이에 연결되면 접속 주소가 나와요) 회원가입 때 ';
   }
-  if (serverInfo.urls.length === 0) {
-    box.innerHTML = '📡 와이파이에 연결돼 있지 않아서 팀원 접속 주소가 없어요.';
-    return;
-  }
-  box.innerHTML = '📡 같은 와이파이의 팀원은 이 주소로 접속 : ' +
-    serverInfo.urls.map((url) => `<b class="share-url">${escapeText(url)}</b>`).join(' 또는 ') +
-    ' <span class="sub">(이 컴퓨터에서 서버가 켜져 있어야 해요)</span>';
+  html += `팀 가입 코드 <b class="share-url">${escapeText(serverInfo.inviteCode)}</b> 입력`;
+  html += ` <span class="sub">· 가입한 사람 ${serverInfo.accounts.length}명 : ${serverInfo.accounts.map((n) => escapeText(n)).join(', ')}</span>`;
+  box.innerHTML = html;
 }
 
 function setView(name) {
@@ -801,94 +799,20 @@ function render() {
   renderAuth();
 }
 
-// ---------- 🔒 관리자 로그인 ----------
+// ---------- 👤 로그인한 사람 ----------
 
 function renderAuth() {
   const box = document.getElementById('authBox');
-  const note = document.getElementById('readonlyNote');
-  if (!serverMode) {
+  if (!serverMode || !serverInfo.user) {
     box.innerHTML = '';
-    note.style.display = 'none';
     return;
   }
-  note.style.display = canEdit ? 'none' : 'block';
-  if (canEdit) {
-    box.innerHTML = '<span class="admin-badge">🔓 관리자</span><button class="ghost" onclick="logout()">로그아웃</button>';
-  } else if (!serverInfo.adminSet) {
-    box.innerHTML = serverInfo.local
-      ? '<button class="primary" onclick="openAuth(\'setup\')">🔑 관리자 비밀번호 정하기</button>'
-      : '<span class="sub">🔒 관리자 비밀번호가 아직 없어요</span>';
-  } else {
-    box.innerHTML = '<button class="primary" onclick="openAuth(\'login\')">🔒 관리자 로그인</button>';
-  }
-}
-
-function openAuth(kind) {
-  document.getElementById('authPanel').style.display = 'flex';
-  document.getElementById('loginForm').style.display = kind === 'login' ? 'flex' : 'none';
-  document.getElementById('setupForm').style.display = kind === 'setup' ? 'flex' : 'none';
-  document.getElementById(kind === 'login' ? 'loginPassword' : 'setupPassword').focus();
-}
-
-function closeAuth() {
-  document.getElementById('authPanel').style.display = 'none';
-  document.getElementById('loginPassword').value = '';
-  document.getElementById('setupPassword').value = '';
-  document.getElementById('setupConfirm').value = '';
-}
-
-// 로그인 form을 보내기 직전 (false를 돌려주면 보내지 않는다)
-function startLogin() {
-  if (document.getElementById('loginPassword').value === '') {
-    alert('비밀번호를 입력하세요.');
-    return false;
-  }
-  return true;
-}
-
-function checkNewPassword(password, confirm) {
-  if (password.length < 4) throw new Error('비밀번호는 4글자 이상으로 정하세요.');
-  if (password !== confirm) throw new Error('두 비밀번호가 달라요.');
-}
-
-function startSetup() {
-  try {
-    checkNewPassword(document.getElementById('setupPassword').value, document.getElementById('setupConfirm').value);
-  } catch (error) {
-    alert(error.message);
-    return false;
-  }
-  return true;
+  box.innerHTML = `<span class="admin-badge">👤 ${escapeText(serverInfo.user.name)}${serverInfo.user.owner ? ' 👑' : ''}</span>` +
+    '<button class="ghost" onclick="logout()">로그아웃</button>';
 }
 
 function logout() {
   document.getElementById('logoutForm').submit();
-}
-
-// 서버가 돌려준 <script>가 부르는 함수 : 성공하면 새로 열어서 권한 반영
-function onAuthResult(ok, message) {
-  if (ok) {
-    closeAuth();
-    showToast(message);
-    setTimeout(function () {
-      location.reload();
-    }, 700);
-  } else {
-    document.getElementById('loginPassword').value = '';
-    showToast('⚠️ ' + message);
-  }
-}
-
-// 관리자가 아닌데 저장하려고 함 (로그인이 풀린 경우 등) → 보기 전용으로 바꾸고 최신 보드로
-function onTeamDenied() {
-  saving = false;
-  clearTimeout(saveTimer);
-  canEdit = false;
-  changeCount = 0;
-  forceSync = true; // 저장 안 된 내 변경은 버리고 서버 내용으로
-  document.getElementById('teamSyncFrame').src = '/team-sync?t=' + Date.now();
-  render();
-  showToast('🔒 관리자 로그인이 풀려서 저장하지 못했어요. 다시 로그인하세요.');
 }
 
 // ---------- 시작 ----------
@@ -896,7 +820,6 @@ function onTeamDenied() {
 window.onload = function () {
   if (typeof savedTeam !== 'undefined') {
     serverMode = true;
-    canEdit = serverInfo.admin; // 관리자로 로그인한 사람만 수정
     if (savedTeam !== null) restoreBoard(savedTeam);
   }
   if (board === null) board = makeSampleBoard();

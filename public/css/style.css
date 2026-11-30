@@ -321,3 +321,8 @@ body.dark .heat4 { background-color: #723026 !important; }
 /* 팀 보드 링크 (team.html) */
 .team-link { text-decoration: none; color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; font-size: 14px; font-weight: 600; white-space: nowrap; }
 .team-link:hover { border-color: var(--primary); color: var(--primary); }
+
+/* 👤 로그인한 사람 */
+.user-box { display: inline-flex; align-items: center; gap: 6px; }
+.user-box:empty { display: none; }
+.user-name { font-size: 14px; font-weight: 700; white-space: nowrap; }
