@@ -64,6 +64,13 @@ function onApiResult(tag, error, items) {
     if (fav && error === null) leaveArrivals[fav.node] = { items: items, at: Date.now() };
     nextApi();
     renderSummary();
+    if (finder.destName !== '') renderTransit(); // 길찾기 결과의 "몇 분 뒤"
+    return;
+  }
+  if (tag.indexOf('r') === 0) {
+    handleRouteResult(tag, error, items); // 🧭 길찾기
+    nextApi();
+    renderTransit();
     return;
   }
   transit.error = error === null ? '' : error;
@@ -359,7 +366,7 @@ function makeBusHtml() {
       html += '</ul>';
     }
   }
-  return html;
+  return html + makeFinderHtml(); // 🧭 길찾기
 }
 
 function initTransit() {
@@ -610,4 +617,296 @@ function startLeaveTimer() {
       renderSummary();
     }
   }, 60000);
+}
+
+// =============================================
+// 🧭 버스 길찾기 (작성: Claude / AI: 생성)
+//  - 출발 정류장(⭐즐겨찾기) → 도착 정류장 이름으로 "한 번에 가는 버스"를 찾는다
+//  1) 두 정류장을 지나는 노선 목록을 겹쳐서 후보를 만들고
+//  2) 노선의 정류장 순서로 방향(출발 → 도착 순서인지)과 정류장 수를 확인
+//  3) 실시간 도착 정보와 첫차·막차·배차간격을 붙여서 빨리 도착하는 순으로 보여 준다
+//  ※ 환승 경로는 아직 없음 (직행만)
+// =============================================
+
+const MIN_PER_STOP = 2; // 정류장 하나 이동에 약 2분으로 계산 (API에 이동 시간이 없어서)
+
+const finder = {
+  origin: '',       // 출발 정류장 id (즐겨찾기 중에서)
+  destInput: '',
+  destResults: [],  // 도착 정류장 검색 결과
+  destName: '',
+  destNodes: [],    // 같은 이름의 정류장들 (방향마다 하나씩)
+  fromRoutes: null,
+  toRoutes: {},
+  pending: 0,
+  candidates: [],
+  searching: false,
+  message: ''
+};
+
+// 길찾기 결과 처리 : 태그가 r로 시작하는 것들
+function handleRouteResult(tag, error, items) {
+  if (tag === 'rDest') {
+    finder.destResults = error === null ? items : [];
+    finder.message = error !== null ? error : (items.length === 0 ? `"${finder.destInput}" 정류장을 찾지 못했어요.` : '');
+    return;
+  }
+  if (tag === 'rFrom' || tag.indexOf('rTo') === 0) {
+    if (tag === 'rFrom') {
+      finder.fromRoutes = error === null ? items : [];
+    } else {
+      finder.toRoutes[finder.destNodes[Number(tag.substring(3))]] = error === null ? items : [];
+    }
+    if (error !== null) finder.message = error;
+    finder.pending--;
+    if (finder.pending === 0) makeCandidates();
+    return;
+  }
+  // 태그는 영문·숫자만 : rStops3, rInfo3
+  const isStops = tag.indexOf('rStops') === 0;
+  const cand = finder.candidates[Number(tag.substring(isStops ? 6 : 5))];
+  if (!cand) return;
+  if (isStops) {
+    if (error !== null) {
+      cand.stopsError = true;
+    } else {
+      checkDirection(cand, items);
+    }
+  } else if (tag.indexOf('rInfo') === 0 && error === null && items.length > 0) {
+    cand.info = items[0];
+  }
+}
+
+// 1) 두 정류장을 지나는 노선 겹치기
+function makeCandidates() {
+  finder.candidates = [];
+  const toIds = {};
+  for (const node in finder.toRoutes) {
+    for (const route of finder.toRoutes[node]) toIds[route.routeid] = true;
+  }
+  for (const route of finder.fromRoutes || []) {
+    if (toIds[route.routeid]) {
+      finder.candidates.push({
+        routeid: route.routeid, routeno: String(route.routeno), routetp: route.routetp || '',
+        endnodenm: route.endnodenm || '', stopCount: -1, direction: 'unknown', stopsError: false, info: null,
+        index: finder.candidates.length
+      });
+    }
+  }
+  finder.searching = false;
+  const city = favoriteOf(finder.origin).city;
+  finder.candidates.forEach((cand, index) => {
+    callApi(`/api/bus/route-stops?city=${city}&route=${cand.routeid}`, 'rStops' + index);
+    callApi(`/api/bus/route-info?city=${city}&route=${cand.routeid}`, 'rInfo' + index);
+  });
+}
+
+// 2) 노선의 정류장 순서로 방향과 정류장 수 확인
+function checkDirection(cand, stops) {
+  let best = -1;
+  for (const a of stops) {
+    if (a.nodeid !== finder.origin) continue;
+    for (const b of stops) {
+      if (!inList(finder.destNodes, b.nodeid)) continue;
+      const diff = Number(b.nodeord) - Number(a.nodeord);
+      if (diff > 0 && (best < 0 || diff < best)) best = diff;
+    }
+  }
+  if (best > 0) {
+    cand.stopCount = best;
+    cand.direction = 'ok';
+  } else {
+    cand.direction = 'reverse'; // 도착 정류장이 출발보다 앞에 있음 → 반대 방향
+  }
+}
+
+// 배열에 값이 있는지
+function inList(list, value) {
+  for (const item of list) {
+    if (item === value) return true;
+  }
+  return false;
+}
+
+function favoriteOf(node) {
+  const index = favoriteIndex(node);
+  return index >= 0 ? busFavorites()[index] : { city: transit.busCity, node: node, name: node, walk: 5 };
+}
+
+// ---------- 사용자 동작 ----------
+
+function searchDest() {
+  finder.destInput = document.getElementById('destName').value.trim();
+  if (finder.destInput === '') {
+    alert('도착 정류장 이름을 입력하세요.');
+    return;
+  }
+  if (finder.origin === '') {
+    alert('출발 정류장을 먼저 ⭐즐겨찾기에 추가해 주세요. (위에서 정류장 찾기)');
+    return;
+  }
+  finder.destResults = [];
+  finder.candidates = [];
+  finder.message = '';
+  callApi(`/api/bus/stops?city=${favoriteOf(finder.origin).city}&name=${finder.destInput}`, 'rDest');
+  renderTransit();
+}
+
+function changeOrigin(node) {
+  finder.origin = node;
+}
+
+// 도착 정류장 고르기 : 같은 이름의 정류장(길 건너편 포함)을 모두 도착 후보로
+function chooseDest(name) {
+  finder.destName = name;
+  finder.destNodes = [];
+  for (const stop of finder.destResults) {
+    if (stop.nodenm === name) finder.destNodes.push(stop.nodeid);
+  }
+  finder.destResults = [];
+  finder.candidates = [];
+  finder.fromRoutes = null;
+  finder.toRoutes = {};
+  finder.searching = true;
+  finder.message = '';
+  finder.pending = 1 + finder.destNodes.length;
+
+  const fav = favoriteOf(finder.origin);
+  callApi(`/api/bus/stop-routes?city=${fav.city}&node=${fav.node}`, 'rFrom');
+  finder.destNodes.forEach((node, index) => {
+    callApi(`/api/bus/stop-routes?city=${fav.city}&node=${node}`, 'rTo' + index);
+  });
+  // 실시간 도착 정보 (출발 알림과 같이 씀)
+  callApi(`/api/bus/arrivals?city=${fav.city}&node=${fav.node}`, 'leave' + favoriteIndex(fav.node));
+  renderTransit();
+}
+
+// 결과의 버스로 출발 알림 일정 만들기
+function planWithBus(index) {
+  const cand = finder.candidates[index];
+  openAddModal('schedule');
+  document.getElementById('fTitle').value = `${finder.destName} 가기`;
+  document.getElementById('fBusRoute').value = cand.routeno;
+  fillBusStopOptions(finder.origin);
+  if (cand.stopCount > 0) document.getElementById('fBusRide').value = cand.stopCount * MIN_PER_STOP;
+  showToast('🚪 시간만 넣고 저장하면 출발 알림이 떠요.');
+}
+
+// ---------- 화면 ----------
+
+// '530' 또는 '0530' → '05:30'
+function hhmm(value) {
+  let text = String(value || '');
+  if (text === '') return '';
+  while (text.length < 4) text = '0' + text;
+  return text.substring(0, 2) + ':' + text.substring(2, 4);
+}
+
+// 오늘 요일에 맞는 배차간격
+function intervalOf(info) {
+  const day = new Date().getDay();
+  if (day === 6 && info.intervalsattime) return info.intervalsattime;
+  if (day === 0 && info.intervalsuntime) return info.intervalsuntime;
+  return info.intervaltime;
+}
+
+// 출발 정류장에 이 버스가 몇 분 뒤 오는지 (-1 : 정보 없음)
+function candidateWait(cand) {
+  const info = leaveArrivals[finder.origin];
+  if (!info) return -1;
+  let best = -1;
+  for (const bus of info.items) {
+    const same = bus.routeid ? bus.routeid === cand.routeid : String(bus.routeno) === cand.routeno;
+    if (!same) continue;
+    const wait = waitMinutes(bus, info.at);
+    if (best < 0 || wait < best) best = wait;
+  }
+  return best;
+}
+
+function makeFinderHtml() {
+  const favs = busFavorites();
+  if (finder.origin === '' && favs.length > 0) finder.origin = favs[0].node;
+
+  let html = '<div class="rf-box"><h4>🧭 버스 길찾기 <span class="sub">한 번에 가는 버스</span></h4>';
+  if (favs.length === 0) {
+    return html + '<p class="sub">위에서 출발 정류장을 찾아 ⭐즐겨찾기에 먼저 추가하세요.</p></div>';
+  }
+
+  html += '<div class="tr-form"><span class="tr-label">출발</span><select onchange="changeOrigin(this.value)">';
+  for (const fav of favs) {
+    html += `<option value="${escapeText(fav.node)}" ${fav.node === finder.origin ? 'selected' : ''}>⭐ ${escapeText(fav.name)}</option>`;
+  }
+  html += '</select><span class="tr-arrow">→</span><span class="tr-label">도착</span>';
+  html += `<input id="destName" type="text" placeholder="도착 정류장 (예: 창원역)" value="${escapeText(finder.destInput)}" onkeyup="finder.destInput = this.value; if (event.key === 'Enter') searchDest()">`;
+  html += '<button class="small primary" onclick="searchDest()">🔍 길찾기</button></div>';
+
+  if (finder.message !== '') html += `<p class="tr-error">⚠️ ${escapeText(finder.message)}</p>`;
+
+  // 도착 정류장 고르기 (이름별로 하나씩)
+  if (finder.destResults.length > 0) {
+    const names = [];
+    for (const stop of finder.destResults) {
+      if (!inList(names, stop.nodenm)) names.push(stop.nodenm);
+    }
+    html += '<p class="sub">도착 정류장을 고르세요 (길 건너편까지 함께 찾아요)</p><div class="tr-stops">';
+    for (const name of names) {
+      html += `<button class="small" onclick="chooseDest('${escapeText(name).split("'").join('')}')">📍 ${escapeText(name)}</button>`;
+    }
+    html += '</div>';
+  }
+
+  if (finder.searching) html += '<p class="sub">⏳ 노선 찾는 중…</p>';
+
+  if (finder.destName !== '' && !finder.searching) {
+    html += makeRouteResults();
+  }
+  return html + '</div>';
+}
+
+function makeRouteResults() {
+  const origin = favoriteOf(finder.origin);
+  let html = `<p class="rf-title">⭐ ${escapeText(origin.name)} → 📍 ${escapeText(finder.destName)}</p>`;
+
+  const list = finder.candidates.filter((cand) => cand.direction !== 'reverse');
+  if (list.length === 0) {
+    return html + '<p class="empty">한 번에 가는 버스가 없어요. 환승 경로는 아직 지원하지 않아요 (네이버지도 등에서 확인).</p>';
+  }
+
+  // 정렬 : 방향 확인된 것 → (기다림 + 이동) 짧은 순
+  const score = function (cand) {
+    const wait = candidateWait(cand);
+    const ride = cand.stopCount > 0 ? cand.stopCount * MIN_PER_STOP : 60;
+    return (wait < 0 ? 60 : wait) + ride + (cand.direction === 'ok' ? 0 : 100);
+  };
+  list.sort((a, b) => score(a) - score(b));
+
+  html += '<ul class="rf-list">';
+  for (const cand of list) {
+    const index = cand.index;
+    const wait = candidateWait(cand);
+    html += '<li>';
+    html += `<div class="rf-head"><span class="tr-bus">${escapeText(cand.routeno)}</span>`;
+    html += `<span class="sub">${escapeText(cand.routetp)}${cand.endnodenm ? ' · ' + escapeText(cand.endnodenm) + ' 방면' : ''}</span>`;
+    if (cand.stopCount > 0) {
+      html += `<b class="rf-time">약 ${cand.stopCount * MIN_PER_STOP + (wait > 0 ? Number(wait.toFixed(0)) : 0)}분</b>`;
+    }
+    html += '</div><div class="rf-detail">';
+    html += wait < 0 ? '<span>🕐 지금 오는 차 정보 없음</span>' : `<span>🕐 <b>${wait < 1 ? '곧 도착' : wait.toFixed(0) + '분 뒤'}</b></span>`;
+    if (cand.stopCount > 0) {
+      html += `<span>🚏 ${cand.stopCount}정류장 · 타고 약 ${cand.stopCount * MIN_PER_STOP}분</span>`;
+    } else if (cand.stopsError) {
+      html += '<span class="sub">🚏 정류장 수는 버스노선정보 API 신청 후 보여요</span>';
+    } else {
+      html += '<span class="sub">🚏 확인 중…</span>';
+    }
+    if (cand.info) {
+      html += `<span class="sub">첫차 ${hhmm(cand.info.startvehicletime)} · 막차 ${hhmm(cand.info.endvehicletime)}${intervalOf(cand.info) ? ' · 배차 ' + intervalOf(cand.info) + '분' : ''}</span>`;
+    }
+    html += '</div>';
+    html += `<button class="small" onclick="planWithBus(${index})">🚪 이 버스로 일정 만들기</button>`;
+    html += '</li>';
+  }
+  html += '</ul><p class="sub">이동 시간은 정류장 하나에 약 2분으로 계산한 값이에요.</p>';
+  return html;
 }

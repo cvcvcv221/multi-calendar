@@ -305,3 +305,15 @@ body.dark .heat4 { background-color: #723026 !important; }
 .tr-favs { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
 .tr-fav { display: inline-flex; align-items: center; gap: 2px; }
 .tr-fav.on .small { border-color: var(--primary); color: var(--primary); font-weight: 700; }
+
+/* ===== 🧭 버스 길찾기 ===== */
+.rf-box { margin-top: 16px; padding-top: 12px; border-top: 1px dashed var(--line); }
+.rf-box h4 { font-size: 15px; margin-bottom: 4px; }
+.rf-title { font-weight: 700; margin: 10px 0 6px; }
+.rf-list { list-style: none; display: flex; flex-direction: column; gap: 8px; }
+.rf-list li { padding: 10px 12px; border-radius: 12px; background: var(--soft); border: 1px solid var(--line); display: flex; flex-direction: column; gap: 6px; }
+.rf-list li:first-child { border-color: #27AE60; }
+.rf-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.rf-time { margin-left: auto; font-size: 18px; }
+.rf-detail { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 13px; }
+.rf-list li > button { align-self: flex-start; }

@@ -37,7 +37,7 @@ function callTago(path, params, callback) {
     return;
   }
   // 키는 포털의 "일반 인증키(Encoding)"를 그대로 사용
-  let url = BASE + path + '?serviceKey=' + API_KEY + '&_type=json&numOfRows=200&pageNo=1';
+  let url = BASE + path + '?serviceKey=' + API_KEY + '&_type=json&numOfRows=500&pageNo=1';
   for (const key in params) {
     url += '&' + key + '=' + encodeURIComponent(params[key]);
   }
@@ -149,7 +149,32 @@ module.exports = function (app) {
     const params = { cityCode: request.query.city, nodeId: request.query.node };
     callTago('ArvlInfoInqireService/getSttnAcctoArvlPrearngeInfoList', params, (error, items) => {
       sendToPage(response, tagOf(request), error,
-        pick(items, ['routeno', 'routetp', 'arrprevstationcnt', 'arrtime', 'vehicletp']));
+        pick(items, ['routeid', 'routeno', 'routetp', 'arrprevstationcnt', 'arrtime', 'vehicletp']));
+    });
+  });
+
+  // 🧭 길찾기 : 정류장을 지나는 노선 목록 (버스정류소정보)
+  app.get('/api/bus/stop-routes', (request, response) => {
+    const params = { cityCode: request.query.city, nodeid: request.query.node };
+    callTago('BusSttnInfoInqireService/getSttnThrghRouteList', params, (error, items) => {
+      sendToPage(response, tagOf(request), error, pick(items, ['routeid', 'routeno', 'routetp', 'startnodenm', 'endnodenm']));
+    });
+  });
+
+  // 🧭 길찾기 : 노선이 지나는 정류장 순서 (버스노선정보)
+  app.get('/api/bus/route-stops', (request, response) => {
+    const params = { cityCode: request.query.city, routeId: request.query.route };
+    callTago('BusRouteInfoInqireService/getRouteAcctoThrghSttnList', params, (error, items) => {
+      sendToPage(response, tagOf(request), error, pick(items, ['nodeid', 'nodenm', 'nodeord', 'updowncd']));
+    });
+  });
+
+  // 🧭 길찾기 : 노선 첫차·막차·배차간격 (버스노선정보)
+  app.get('/api/bus/route-info', (request, response) => {
+    const params = { cityCode: request.query.city, routeId: request.query.route };
+    callTago('BusRouteInfoInqireService/getRouteInfoIem', params, (error, items) => {
+      sendToPage(response, tagOf(request), error,
+        pick(items, ['routeid', 'startvehicletime', 'endvehicletime', 'intervaltime', 'intervalsattime', 'intervalsuntime']));
     });
   });
 
