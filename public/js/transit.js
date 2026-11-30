@@ -874,10 +874,12 @@ function makeRouteResults() {
   }
 
   // 정렬 : 방향 확인된 것 → (기다림 + 이동) 짧은 순
+  // 지금 오는 차 정보가 없으면 배차간격만큼 기다린다고 본다
   const score = function (cand) {
     const wait = candidateWait(cand);
     const ride = cand.stopCount > 0 ? cand.stopCount * MIN_PER_STOP : 60;
-    return (wait < 0 ? 60 : wait) + ride + (cand.direction === 'ok' ? 0 : 100);
+    const interval = cand.info && intervalOf(cand.info) ? Number(intervalOf(cand.info)) : 60;
+    return (wait < 0 ? interval : wait) + ride + (cand.direction === 'ok' ? 0 : 100);
   };
   list.sort((a, b) => score(a) - score(b));
 
@@ -889,7 +891,8 @@ function makeRouteResults() {
     html += `<div class="rf-head"><span class="tr-bus">${escapeText(cand.routeno)}</span>`;
     html += `<span class="sub">${escapeText(cand.routetp)}${cand.endnodenm ? ' · ' + escapeText(cand.endnodenm) + ' 방면' : ''}</span>`;
     if (cand.stopCount > 0) {
-      html += `<b class="rf-time">약 ${cand.stopCount * MIN_PER_STOP + (wait > 0 ? Number(wait.toFixed(0)) : 0)}분</b>`;
+      const ride = cand.stopCount * MIN_PER_STOP;
+      html += wait < 0 ? `<b class="rf-time">약 ${ride}분 <span class="sub">+ 기다림</span></b>` : `<b class="rf-time">약 ${ride + Number(wait.toFixed(0))}분</b>`;
     }
     html += '</div><div class="rf-detail">';
     html += wait < 0 ? '<span>🕐 지금 오는 차 정보 없음</span>' : `<span>🕐 <b>${wait < 1 ? '곧 도착' : wait.toFixed(0) + '분 뒤'}</b></span>`;
