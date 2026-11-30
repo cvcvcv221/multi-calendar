@@ -101,6 +101,9 @@ function makeItemSub(ev) {
   if (ev.type === 'expense') {
     parts.push(ev.category);
   }
+  if (ev.type === 'schedule' && ev.busRoute) {
+    parts.push('🚌 ' + escapeText(ev.busRoute) + '번 · 버스 ' + ev.busRide + '분'); // 출발 알림 (transit.js)
+  }
   if (ev.type === 'task' && planItemsOf(ev.id).length > 0) {
     parts.push('🧭 준비 일정 ' + planItemsOf(ev.id).length + '개'); // smart.js
   }
@@ -174,6 +177,9 @@ function fillForm(ev) {
   document.getElementById('fAmount').value = ev.amount > 0 ? ev.amount : '';
   document.getElementById('fCategory').value = ev.category;
   document.getElementById('fMemo').value = ev.memo;
+  document.getElementById('fBusRoute').value = ev.busRoute; // 출발 알림 (transit.js)
+  document.getElementById('fBusRide').value = ev.busRide > 0 ? ev.busRide : '';
+  fillBusStopOptions(ev.busStop);
 }
 
 function showModal() {
@@ -193,6 +199,7 @@ function updateFormRows() {
     rowTime: type === 'schedule',
     rowColor: type === 'schedule',
     rowRepeat: type === 'schedule',
+    rowBus: type === 'schedule' && serverMode, // 출발 알림은 서버로 실행할 때만
     rowPriority: type === 'task',
     rowAmount: type === 'expense',
     rowCategory: type === 'expense'
@@ -229,6 +236,8 @@ function validateItem(ev) {
     ev.repeat = 'none';
   }
 
+  validateBus(ev); // 출발 알림 입력 검사 (transit.js)
+
   if (ev.type === 'expense') {
     if (!(ev.amount > 0)) {
       throw new Error('금액을 숫자로 올바르게 입력하세요.');
@@ -251,6 +260,9 @@ function saveForm() {
   ev.amount = Number(document.getElementById('fAmount').value);
   ev.category = document.getElementById('fCategory').value;
   ev.memo = document.getElementById('fMemo').value;
+  ev.busRoute = document.getElementById('fBusRoute').value;
+  ev.busStop = document.getElementById('fBusStop').value;
+  ev.busRide = Number(document.getElementById('fBusRide').value);
 
   // ----- 입력 검사 : 문제가 있으면 예외를 발생시키고 catch에서 알려 준다 -----
   try {

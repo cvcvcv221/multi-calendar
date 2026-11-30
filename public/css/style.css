@@ -287,3 +287,21 @@ body.dark .heat4 { background-color: #723026 !important; }
 .tr-stops { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
 .tr-stop-head { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
 .tr-stop-head button { margin-left: auto; }
+
+/* ===== 출발 알림 ===== */
+.leave-box { margin: 4px 0 12px; padding: 10px 12px; border-radius: 12px; background: rgba(39, 174, 96, 0.10); border: 1px solid rgba(39, 174, 96, 0.35); }
+.leave-head { display: flex; align-items: center; justify-content: space-between; font-size: 12px; font-weight: 700; color: #1e8f48; margin-bottom: 4px; }
+.leave-head .small { padding: 2px 8px; }
+.leave-trip + .leave-trip { border-top: 1px dashed var(--line); margin-top: 8px; padding-top: 8px; }
+.leave-title { display: flex; flex-direction: column; gap: 1px; margin-bottom: 4px; }
+.leave-msg { font-size: 15px; margin: 2px 0; }
+.leave-msg.late { color: var(--danger); }
+.leave-msg.tight { color: #c2410c; }
+.leave-msg.none { font-size: 13px; color: var(--sub); }
+.leave-tag { font-size: 11px; font-weight: 700; padding: 1px 6px; border-radius: 6px; color: #fff; background: #27AE60; vertical-align: 1px; }
+.leave-tag.tight { background: #F2994A; }
+.leave-tag.late { background: var(--danger); }
+.leave-quick { display: flex; flex-wrap: wrap; gap: 10px; font-size: 14px; }
+.tr-favs { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+.tr-fav { display: inline-flex; align-items: center; gap: 2px; }
+.tr-fav.on .small { border-color: var(--primary); color: var(--primary); font-weight: 700; }

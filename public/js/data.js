@@ -198,6 +198,9 @@ class CalendarItem {
     this.category = '식비';    // 지출: 분류
     this.memo = '';
     this.planFor = 0;          // 거꾸로 계획으로 만든 준비 일정이면 그 과제의 id (smart.js)
+    this.busRoute = '';        // 일정: 타고 갈 버스 번호 (transit.js 출발 알림)
+    this.busStop = '';         // 일정: 버스 탈 정류장 id
+    this.busRide = 0;          // 일정: 버스 타는 시간(분)
   }
 
   // 여러 날 일정의 길이 (0이면 하루 일정)

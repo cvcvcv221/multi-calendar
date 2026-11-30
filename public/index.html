@@ -137,6 +137,12 @@
         <label id="rowColor">색상 <select id="fColor"></select></label>
       </div>
       <label id="rowRepeat">반복 <select id="fRepeat"></select></label>
+      <!-- 🚪 출발 알림 (transit.js) : 서버로 실행할 때만 보임 -->
+      <div class="form-row" id="rowBus">
+        <label>🚌 탈 버스 <input id="fBusRoute" type="text" maxlength="10" placeholder="예) 110 (선택)"></label>
+        <label>정류장 <select id="fBusStop"></select></label>
+        <label>타는 시간(분) <input id="fBusRide" type="number" min="1" max="180" placeholder="25"></label>
+      </div>
       <label id="rowPriority">중요도 <select id="fPriority"></select></label>
       <div class="form-row">
         <label id="rowAmount">금액(원) <input id="fAmount" type="number" min="0" step="100" placeholder="5500"></label>

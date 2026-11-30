@@ -58,10 +58,19 @@ function nextApi() {
 // 서버가 돌려준 <script>가 부르는 함수
 function onApiResult(tag, error, items) {
   clearTimeout(apiTimer);
+  if (tag.indexOf('leave') === 0) {
+    // 출발 알림용 도착 정보 : 오류는 카드가 아니라 요약에서 "정보 없음"으로
+    const fav = busFavorites()[Number(tag.substring(5))];
+    if (fav && error === null) leaveArrivals[fav.node] = { items: items, at: Date.now() };
+    nextApi();
+    renderSummary();
+    return;
+  }
   transit.error = error === null ? '' : error;
   if (error === null) handleResult(tag, items);
   nextApi();
   renderTransit();
+  if (tag === 'busArrivals') renderSummary();
 }
 
 // 이름에 글자가 들어간 항목 찾기 (없으면 첫 번째)
@@ -99,6 +108,7 @@ function handleResult(tag, items) {
   } else if (tag === 'busArrivals') {
     items.sort((a, b) => Number(a.arrtime) - Number(b.arrtime));
     transit.arrivals = items;
+    leaveArrivals[data.busStop.node] = { items: items, at: Date.now() }; // 출발 알림도 같이 사용
     const now = new Date();
     transit.arrivalsTime = pad(now.getHours()) + ':' + pad(now.getMinutes()) + ':' + pad(now.getSeconds());
   }
@@ -200,6 +210,7 @@ function searchStops() {
 function chooseStop(index) {
   const stop = transit.stops[index];
   data.busStop = { city: transit.busCity, node: stop.nodeid, name: stop.nodenm };
+  addFavorite(data.busStop); // ⭐ 즐겨찾기에 추가 (걸어가는 시간 입력)
   markChanged();
   transit.stops = [];
   loadArrivals();
@@ -291,8 +302,19 @@ function makeTrainHtml() {
 function makeBusHtml() {
   let html = '<div class="tr-form">';
   html += makeSelect(transit.busCities, 'citycode', 'cityname', transit.busCity, 'changeBusCity(this.value)');
-  html += `<input id="stopName" type="text" placeholder="정류장 이름 (예: 창원대)" value="${escapeText(transit.stopName)}" onkeyup="if (event.key === 'Enter') searchStops()">`;
+  html += `<input id="stopName" type="text" placeholder="정류장 이름 (예: 창원대)" value="${escapeText(transit.stopName)}" onkeyup="transit.stopName = this.value; if (event.key === 'Enter') searchStops()">`;
   html += '<button class="small" onclick="searchStops()">🔍 찾기</button></div>';
+
+  const favs = busFavorites();
+  if (favs.length > 0) {
+    html += '<div class="tr-favs">';
+    favs.forEach((fav, index) => {
+      const on = data.busStop && data.busStop.node === fav.node ? ' on' : '';
+      html += `<span class="tr-fav${on}"><button class="small" onclick="viewFavorite(${index})">⭐ ${escapeText(fav.name)} <span class="sub">걸어서 ${fav.walk}분</span></button>`;
+      html += `<button class="icon-btn" onclick="removeFavorite(${index})" title="즐겨찾기 삭제">✕</button></span>`;
+    });
+    html += '</div>';
+  }
 
   if (transit.stops.length > 0) {
     html += '<p class="sub">정류장을 고르세요 (방향마다 따로 있어요)</p><div class="tr-stops">';
@@ -322,5 +344,250 @@ function makeBusHtml() {
 
 function initTransit() {
   if (serverMode) callApi('/api/train/cities', 'trainCities');
+  startLeaveTimer(); // 🚪 출발 알림
   renderTransit();
+}
+
+// =============================================
+// 🚪 출발 알림 (작성: Claude / AI: 생성)
+//  - 일정에 "탈 버스 번호 · 정류장 · 타는 시간"을 넣어 두면
+//    실시간 도착 정보로 "몇 분 뒤에 나가야 하는지, 제시간에 도착하는지"를 오늘 요약에 보여 준다
+//  - 즐겨찾는 정류장(⭐)마다 "걸어서 몇 분"을 기억한다
+// =============================================
+
+const leaveArrivals = {}; // 정류장 id → { items: 도착정보, at: 불러온 시각(ms) }
+let leaveTimer = null;
+
+// ---------- 즐겨찾는 정류장 ----------
+
+function busFavorites() {
+  if (!data.busStops) data.busStops = [];
+  return data.busStops;
+}
+
+function favoriteIndex(node) {
+  const list = busFavorites();
+  for (let i = 0; i < list.length; i++) {
+    if (list[i].node === node) return i;
+  }
+  return -1;
+}
+
+// 걸어가는 시간 입력값 검사
+function checkWalk(input) {
+  const walk = Number(input);
+  if (!(walk >= 0 && walk <= 60)) throw new Error('0부터 60 사이의 분으로 입력하세요.');
+  return walk;
+}
+
+function addFavorite(stop) {
+  if (favoriteIndex(stop.node) >= 0) return;
+  const input = prompt(`⭐ "${stop.name}" 정류장까지 걸어서 몇 분 걸려요? (0~60)`, '5');
+  let walk = 5;
+  if (input !== null) {
+    try {
+      walk = checkWalk(input);
+    } catch (error) {
+      alert(error.message + ' 일단 5분으로 할게요.');
+    }
+  }
+  busFavorites().push({ city: stop.city, node: stop.node, name: stop.name, walk: walk });
+  markChanged();
+}
+
+function viewFavorite(index) {
+  const fav = busFavorites()[index];
+  data.busStop = { city: fav.city, node: fav.node, name: fav.name };
+  loadArrivals();
+}
+
+function removeFavorite(index) {
+  busFavorites().splice(index, 1);
+  markChanged();
+  render();
+}
+
+// 일정 입력창의 정류장 선택칸 채우기 (schedule.js fillForm에서 사용)
+function fillBusStopOptions(selected) {
+  const list = busFavorites();
+  let html = '';
+  if (list.length === 0) {
+    html = '<option value="">🚌 버스 탭에서 정류장을 먼저 찾아 주세요</option>';
+  } else {
+    html = '<option value="">선택</option>';
+    for (const fav of list) {
+      html += `<option value="${escapeText(fav.node)}" ${fav.node === selected ? 'selected' : ''}>⭐ ${escapeText(fav.name)}</option>`;
+    }
+  }
+  document.getElementById('fBusStop').innerHTML = html;
+}
+
+// 일정 저장할 때 버스 입력 검사 (schedule.js validateItem에서 사용)
+function validateBus(ev) {
+  ev.busRoute = ev.busRoute.trim();
+  if (ev.type !== 'schedule' || ev.busRoute === '') {
+    ev.busRoute = '';
+    ev.busStop = '';
+    ev.busRide = 0;
+    return;
+  }
+  if (ev.time === '') throw new Error('버스로 갈 일정은 시간을 넣어야 출발 알림을 줄 수 있어요.');
+  if (ev.busStop === '') throw new Error('버스를 탈 정류장을 고르세요.');
+  if (!(ev.busRide >= 1 && ev.busRide <= 180)) throw new Error('버스 타는 시간을 1~180분으로 입력하세요.');
+}
+
+// ---------- 시간 계산 ----------
+
+// '09:30' → 570
+function clockToMin(time) {
+  const parts = time.split(':');
+  return Number(parts[0]) * 60 + Number(parts[1]);
+}
+
+// 570 → '09:30' (하루를 넘어가도 24시간 안으로)
+function minToClock(min) {
+  let m = Number(min.toFixed(0)) % 1440;
+  if (m < 0) m += 1440;
+  return pad((m - m % 60) / 60) + ':' + pad(m % 60);
+}
+
+function nowMinutes() {
+  const now = new Date();
+  return now.getHours() * 60 + now.getMinutes() + now.getSeconds() / 60;
+}
+
+// 오늘, 앞으로 3시간 안에 시작하는 "버스 타고 갈" 일정
+function upcomingBusTrips() {
+  const now = nowMinutes();
+  const trips = itemsOn(todayStr()).filter((ev) => {
+    if (ev.type !== 'schedule' || !ev.busRoute || ev.time === '') return false;
+    const diff = clockToMin(ev.time) - now;
+    return diff > -10 && diff <= 180;
+  });
+  trips.sort((a, b) => (a.time < b.time ? -1 : 1));
+  return trips;
+}
+
+// 필요한 정류장의 도착 정보 다시 불러오기
+function refreshLeave() {
+  if (!serverMode) return;
+  const nodes = {};
+  for (const ev of upcomingBusTrips()) nodes[ev.busStop] = true;
+  if (busFavorites().length > 0) nodes[busFavorites()[0].node] = true; // 첫 번째 즐겨찾기는 항상
+  for (const node in nodes) {
+    const index = favoriteIndex(node);
+    if (index < 0) continue;
+    const fav = busFavorites()[index];
+    callApi(`/api/bus/arrivals?city=${fav.city}&node=${fav.node}`, 'leave' + index);
+  }
+  renderSummary();
+}
+
+// 불러온 뒤 시간이 흐른 만큼 빼서 "지금부터 몇 분 뒤"
+function waitMinutes(bus, at) {
+  return Number(bus.arrtime) / 60 - (Date.now() - at) / 60000;
+}
+
+// 일정 하나의 출발 알림
+function makeTripHtml(ev) {
+  const fav = busFavorites()[favoriteIndex(ev.busStop)];
+  if (!fav) return '';
+  const info = leaveArrivals[ev.busStop];
+  let html = `<div class="leave-trip"><div class="leave-title"><b>${ev.time} ${escapeText(ev.title)}</b>`;
+  html += `<span class="sub">🚌 ${escapeText(ev.busRoute)}번 · ${escapeText(fav.name)} · 걸어서 ${fav.walk}분 + 버스 ${ev.busRide}분</span></div>`;
+
+  if (!info) return html + '<p class="sub">⏳ 도착 정보 불러오는 중…</p></div>';
+
+  const buses = info.items.filter((bus) => String(bus.routeno) === ev.busRoute);
+  buses.sort((a, b) => Number(a.arrtime) - Number(b.arrtime));
+  if (buses.length === 0) {
+    return html + `<p class="leave-msg none">🚫 지금 ${escapeText(ev.busRoute)}번 도착 정보가 없어요 (멀리 있거나 운행 전·후). 다른 방법도 생각해 두세요.</p></div>`;
+  }
+
+  // 걸어가서 탈 수 있는 첫 버스
+  let target = null;
+  for (const bus of buses) {
+    if (waitMinutes(bus, info.at) >= fav.walk) {
+      target = bus;
+      break;
+    }
+  }
+  if (target === null) {
+    const first = waitMinutes(buses[0], info.at);
+    return html + `<p class="leave-msg late">🏃 지금 오는 ${escapeText(ev.busRoute)}번은 ${first < 1 ? '곧' : first.toFixed(0) + '분 뒤'} 도착이라 걸어가면 못 타요. 다음 차를 기다려야 해요.</p></div>`;
+  }
+
+  const now = nowMinutes();
+  const wait = waitMinutes(target, info.at);
+  const leaveIn = wait - fav.walk;
+  const arrive = now + wait + ev.busRide;
+  const slack = clockToMin(ev.time) - arrive;
+
+  let level = 'ok';
+  let slackText = `여유 ${slack.toFixed(0)}분`;
+  if (slack < 0) {
+    level = 'late';
+    slackText = `${(-slack).toFixed(0)}분 늦어요`;
+  } else if (slack < 5) {
+    level = 'tight';
+    slackText = '빠듯해요';
+  }
+
+  const head = leaveIn < 1 ? '🚪 지금 나가세요!' : `🚪 ${leaveIn.toFixed(0)}분 뒤 (${minToClock(now + leaveIn)}) 출발`;
+  html += `<p class="leave-msg ${level}"><b>${head}</b> <span class="leave-tag ${level}">${slackText}</span></p>`;
+  html += `<p class="sub">${escapeText(ev.busRoute)}번 ${wait < 1 ? '곧' : wait.toFixed(0) + '분 뒤'} 정류장 도착 (${target.arrprevstationcnt}정류장 전) → 약 ${minToClock(arrive)} 도착 · 일정 ${ev.time}</p>`;
+  return html + '</div>';
+}
+
+// 오늘 요약 맨 위에 들어가는 교통 상자 (report.js에서 사용)
+function makeLeaveHtml() {
+  if (!serverMode) return '';
+  const trips = upcomingBusTrips();
+  const favs = busFavorites();
+  if (trips.length === 0 && favs.length === 0) return '';
+
+  let html = '<div class="leave-box">';
+  if (trips.length > 0) {
+    html += '<div class="leave-head">🚪 출발 알림 <button class="small" onclick="refreshLeave()">🔄</button></div>';
+    for (let i = 0; i < trips.length && i < 2; i++) {
+      html += makeTripHtml(trips[i]);
+    }
+  } else {
+    // 버스 일정이 없으면 첫 번째 즐겨찾기 정류장만 간단히
+    const fav = favs[0];
+    const info = leaveArrivals[fav.node];
+    html += `<div class="leave-head">🚌 ⭐ ${escapeText(fav.name)} <button class="small" onclick="refreshLeave()">🔄</button></div>`;
+    if (!info) {
+      html += '<p class="sub">⏳ 불러오는 중…</p>';
+    } else if (info.items.length === 0) {
+      html += '<p class="sub">지금 오는 버스가 없어요.</p>';
+    } else {
+      const list = [].concat(info.items);
+      list.sort((a, b) => Number(a.arrtime) - Number(b.arrtime));
+      html += '<p class="leave-quick">';
+      for (let i = 0; i < list.length && i < 4; i++) {
+        const wait = waitMinutes(list[i], info.at);
+        html += `<span><b>${escapeText(String(list[i].routeno))}</b> ${wait < 1 ? '곧' : wait.toFixed(0) + '분'}</span>`;
+      }
+      html += '</p>';
+    }
+  }
+  return html + '</div>';
+}
+
+function startLeaveTimer() {
+  if (!serverMode) return;
+  // 예전에 고른 정류장 하나(data.busStop)를 즐겨찾기로 옮기기
+  if (data.busStop && busFavorites().length === 0) {
+    busFavorites().push({ city: data.busStop.city, node: data.busStop.node, name: data.busStop.name, walk: 5 });
+  }
+  refreshLeave();
+  // 1분마다 : 버스 일정이 곧 있을 때만 새로 불러오고, 아니면 화면만 다시 계산
+  leaveTimer = setInterval(function () {
+    if (upcomingBusTrips().length > 0) {
+      refreshLeave();
+    } else {
+      renderSummary();
+    }
+  }, 60000);
 }
