@@ -184,9 +184,10 @@ function teamInfo(team, userId) {
     name: team.name,
     code: team.code,
     isOwner: team.ownerId === userId,
+    // 팀 보드의 사람은 이 계정 목록과 자동으로 연결된다 (가입할 때 쓴 이름)
     members: team.members.map((id) => {
       const user = findUser(store, id);
-      return user === null ? id : user.name;
+      return { id: id, name: user === null ? id : user.name };
     })
   };
 }

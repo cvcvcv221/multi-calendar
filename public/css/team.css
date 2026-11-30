@@ -172,3 +172,4 @@ body.readonly .c-prog input[type="range"] { display: none; }
 #joinCode { text-transform: uppercase; letter-spacing: 4px; font-weight: 700; }
 .join-panel { position: relative; margin-bottom: 16px; padding: 16px; border-radius: 16px; background: var(--soft); border: 1px solid var(--line); }
 .close-join { position: absolute; top: 10px; right: 10px; }
+.avatar.legacy { opacity: 0.55; outline: 2px dashed var(--sub); outline-offset: 1px; }

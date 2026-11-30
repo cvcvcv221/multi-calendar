@@ -190,6 +190,86 @@ function findMember(id) {
   return null;
 }
 
+// ---------- 👥 팀원 = 팀에 참가한 계정 (작성: Claude / AI: 생성) ----------
+// 팀원 이름을 손으로 정하지 않고, 팀에 들어온 사람의 가입 이름으로 자동 연결한다
+
+function findAccount(accounts, id) {
+  for (const acc of accounts) {
+    if (acc.id === id) return acc;
+  }
+  return null;
+}
+
+function linkedTo(accountId) {
+  for (const m of board.members) {
+    if (m.accountId === accountId) return true;
+  }
+  return false;
+}
+
+function nextMemberId() {
+  let max = 0;
+  for (const m of board.members) {
+    if (m.id > max) max = m.id;
+  }
+  return max + 1;
+}
+
+// 보드의 사람 목록을 팀 계정과 맞춘다 → 바뀐 게 있으면 true
+function linkMembers() {
+  if (!serverMode || serverInfo.team === null) return false;
+  const accounts = serverInfo.team.members; // [{ id, name }]
+  let changed = false;
+
+  // 1) 이미 연결된 사람 : 이름을 계정 이름으로, 팀에서 나간 사람은 표시만
+  for (const m of board.members) {
+    if (!m.accountId) continue;
+    const acc = findAccount(accounts, m.accountId);
+    m.left = acc === null;
+    if (acc !== null && m.name !== acc.name) {
+      m.name = acc.name;
+      changed = true;
+    }
+  }
+  // 2) 예전에 손으로 넣은 이름 : 같은 이름의 계정이 들어오면 연결 (맡은 작업도 그대로)
+  for (const m of board.members) {
+    if (m.accountId) continue;
+    for (const acc of accounts) {
+      if (acc.name === m.name && !linkedTo(acc.id)) {
+        m.accountId = acc.id;
+        m.left = false;
+        changed = true;
+        break;
+      }
+    }
+  }
+  // 3) 보드에 아직 없는 계정은 새로 추가
+  for (const acc of accounts) {
+    if (!linkedTo(acc.id)) {
+      board.members.push({ id: nextMemberId(), accountId: acc.id, name: acc.name, color: MEMBER_COLORS[board.members.length % MEMBER_COLORS.length] });
+      changed = true;
+    }
+  }
+  return changed;
+}
+
+// 화면에 보일 이름 : 가입 안 한 예전 이름은 (미가입), 팀에서 나간 사람은 (나감)
+function memberLabel(m) {
+  if (!serverMode) return m.name;
+  if (!m.accountId) return m.name + ' (미가입)';
+  if (m.left) return m.name + ' (나감)';
+  return m.name;
+}
+
+// 로그인한 내 보드 id (없으면 0)
+function myMemberId() {
+  if (!serverMode || !serverInfo.user) return 0;
+  for (const m of board.members) {
+    if (m.accountId === serverInfo.user.id) return m.id;
+  }
+  return 0;
+}
+
 function findGroup(id) {
   for (const g of board.groups) {
     if (g.id === id) return g;
@@ -266,6 +346,7 @@ function onTeamConflict(latest) {
   clearTimeout(saveTimer);
   if (latest !== null) restoreBoard(latest);
   changeCount = 0;
+  if (linkMembers()) markChanged();
   render();
   showToast('⚠️ 다른 팀원이 먼저 바꿔서 최신 내용으로 불러왔어요. 방금 바꾼 것만 다시 해 주세요.');
 }
@@ -290,6 +371,7 @@ function onTeamSynced(latest) {
   if (latest === null || changeCount > 0 || saving) return;
   if (latest.version === board.version) return;
   restoreBoard(latest);
+  if (linkMembers()) markChanged();
   render();
   showToast('🔄 팀원이 바꾼 내용을 불러왔어요.');
 }
@@ -366,6 +448,7 @@ function addTask(groupId) {
   const task = new Task(board.nextId, group.id);
   board.nextId++;
   if (ownerFilter !== 'all') task.owner = Number(ownerFilter);
+  else task.owner = myMemberId(); // 새 작업은 기본으로 내 작업
   board.tasks.push(task);
   group.collapsed = false;
   markChanged();
@@ -435,55 +518,6 @@ function deleteGroup(id) {
 
 // ---------- 팀원 · 보드 ----------
 
-function checkNames(names) {
-  if (names.length === 0) throw new Error('팀원을 한 명 이상 입력하세요.');
-  if (names.length > 8) throw new Error('팀원은 8명까지만 넣을 수 있어요.');
-  for (const name of names) {
-    if (name.length > 10) throw new Error(`"${name}" : 이름은 10글자까지예요.`);
-  }
-}
-
-function manageMembers() {
-  if (!checkEdit()) return;
-  const current = board.members.map((m) => m.name).join(', ');
-  const input = prompt('팀원 이름을 쉼표(,)로 구분해서 입력하세요.\n순서대로 기존 팀원 이름이 바뀌고, 빠진 사람의 작업은 "담당자 없음"이 돼요.', current);
-  if (input === null) return;
-  const names = input.split(',').map((n) => n.trim()).filter((n) => n !== '');
-  try {
-    checkNames(names);
-  } catch (error) {
-    alert(error.message);
-    return;
-  }
-
-  const members = [];
-  names.forEach((name, index) => {
-    if (index < board.members.length) {
-      const old = board.members[index];
-      members.push({ id: old.id, name: name, color: old.color });
-    } else {
-      let maxId = 0;
-      for (const m of board.members.concat(members)) {
-        if (m.id > maxId) maxId = m.id;
-      }
-      members.push({ id: maxId + 1, name: name, color: MEMBER_COLORS[index % MEMBER_COLORS.length] });
-    }
-  });
-  // 빠진 팀원의 작업은 담당자 없음
-  for (const task of board.tasks) {
-    let still = false;
-    for (const m of members) {
-      if (m.id === task.owner) still = true;
-    }
-    if (!still) task.owner = 0;
-  }
-  board.members = members;
-  ownerFilter = 'all';
-  markChanged();
-  render();
-  showToast('👤 팀원을 바꿨어요.');
-}
-
 function renameBoard() {
   if (!checkEdit()) return;
   const name = prompt('보드 이름', board.title);
@@ -522,7 +556,7 @@ function renderShareInfo() {
   if (serverInfo.urls.length > 0) {
     html += ' · 같은 와이파이 접속 주소 ' + serverInfo.urls.map((url) => `<b class="share-url">${escapeText(url)}</b>`).join(' 또는 ');
   }
-  html += `</span><br><span class="sub">팀원 ${team.members.length}명 : ${team.members.map((n) => escapeText(n)).join(', ')}</span>`;
+  html += `</span><br><span class="sub">팀원 ${team.members.length}명 : ${team.members.map((acc) => escapeText(acc.name)).join(', ')} · 팀에 들어오면 가입한 이름으로 자동으로 보드에 추가돼요</span>`;
   box.innerHTML = html;
 }
 
@@ -558,7 +592,7 @@ function moveMonth(n) {
 function avatar(ownerId, size) {
   const m = findMember(ownerId);
   if (m === null) return `<span class="avatar empty ${size || ''}" title="담당자 없음">?</span>`;
-  return `<span class="avatar ${size || ''}" style="background: ${m.color};" title="${escapeText(m.name)}">${escapeText(m.name.charAt(0))}</span>`;
+  return `<span class="avatar ${size || ''}${m.accountId || !serverMode ? '' : ' legacy'}" style="background: ${m.color};" title="${escapeText(memberLabel(m))}">${escapeText(m.name.charAt(0))}</span>`;
 }
 
 // 색이 칠해진 선택칸 (우선순위 · 종류 · 상태)
@@ -603,8 +637,9 @@ function renderSummary() {
   html += '<div class="sum-people">';
   for (const m of board.members) {
     const mine = tasks.filter((t) => t.owner === m.id);
+    if (m.left && mine.length === 0) continue; // 나간 사람은 맡은 작업이 있을 때만
     html += `<div class="sum-person" onclick="setOwnerFilter('${m.id}')" title="${escapeText(m.name)}의 작업만 보기">${avatar(m.id)}`;
-    html += `<div class="sum-person-body"><b>${escapeText(m.name)}</b><span class="sub">${mine.filter((t) => t.status === 'done').length}/${mine.length}개 완료</span>${progressBar(average(mine))}</div></div>`;
+    html += `<div class="sum-person-body"><b>${escapeText(memberLabel(m))}${m.id === myMemberId() ? ' 🙋' : ''}</b><span class="sub">${mine.filter((t) => t.status === 'done').length}/${mine.length}개 완료</span>${progressBar(average(mine))}</div></div>`;
   }
   html += '</div>';
   document.getElementById('teamSummary').innerHTML = html;
@@ -640,7 +675,8 @@ function renderTable() {
       html += pillSelect(task, 'priority', PRIORITIES);
       html += `<td class="c-owner">${avatar(task.owner)}<select onchange="updateTask(${task.id}, 'owner', this.value)"><option value="0">담당자 없음</option>`;
       for (const m of board.members) {
-        html += `<option value="${m.id}" ${m.id === task.owner ? 'selected' : ''}>${escapeText(m.name)}</option>`;
+        if (m.left && m.id !== task.owner) continue;
+        html += `<option value="${m.id}" ${m.id === task.owner ? 'selected' : ''}>${escapeText(memberLabel(m))}</option>`;
       }
       html += '</select></td>';
       html += `<td><input type="date" value="${task.start}" onchange="updateTask(${task.id}, 'start', this.value)"></td>`;
@@ -689,7 +725,7 @@ function renderPeople() {
     const mine = board.tasks.filter((t) => t.owner === id);
     if (id === 0 && mine.length === 0) continue;
     const m = findMember(id);
-    const name = m === null ? '담당자 없음' : m.name;
+    const name = m === null ? '담당자 없음' : memberLabel(m) + (m.id === myMemberId() ? ' 🙋' : '');
     const late = mine.filter((t) => t.status !== 'done' && t.end < todayStr()).length;
 
     html += `<div class="person-card" style="--mc: ${m === null ? '#a5a8b5' : m.color};">`;
@@ -736,7 +772,7 @@ function renderCalendar() {
   html += '<button class="ghost" onclick="moveMonth(1)">▶</button>';
   html += '<div class="legend">';
   for (const m of board.members) {
-    html += `<span><i style="background: ${m.color};"></i>${escapeText(m.name)}</span>`;
+    html += `<span><i style="background: ${m.color};"></i>${escapeText(memberLabel(m))}</span>`;
   }
   html += '</div></div><div class="cal-grid">';
   for (const w of WEEK) html += `<div class="cal-week">${w}</div>`;
@@ -777,8 +813,11 @@ function render() {
 
   // 담당자 필터
   let options = `<option value="all">👥 모든 담당자</option>`;
+  const me = myMemberId();
+  if (me !== 0) options += `<option value="${me}" ${String(me) === ownerFilter ? 'selected' : ''}>🙋 내 작업만</option>`;
   for (const m of board.members) {
-    options += `<option value="${m.id}" ${String(m.id) === ownerFilter ? 'selected' : ''}>${escapeText(m.name)}만</option>`;
+    if (m.id === me) continue;
+    options += `<option value="${m.id}" ${String(m.id) === ownerFilter ? 'selected' : ''}>${escapeText(memberLabel(m))}만</option>`;
   }
   options += `<option value="0" ${ownerFilter === '0' ? 'selected' : ''}>담당자 없음만</option>`;
   document.getElementById('ownerFilter').innerHTML = options;
@@ -930,9 +969,10 @@ window.onload = function () {
       board.title = serverInfo.team.name;
       board.tasks = [];
       board.groups = [{ id: 1, name: '할 일', color: GROUP_COLORS[0], collapsed: false }];
-      board.members = serverInfo.team.members.map((name, index) => ({ id: index + 1, name: name, color: MEMBER_COLORS[index % MEMBER_COLORS.length] }));
+      board.members = []; // 아래 linkMembers()가 팀 계정으로 채운다
     }
   }
+  if (linkMembers()) markChanged(); // 새로 들어온 팀원을 보드에 추가하고 저장
   const now = new Date();
   calYear = now.getFullYear();
   calMonth = now.getMonth();
