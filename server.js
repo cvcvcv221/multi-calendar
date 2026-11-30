@@ -14,6 +14,24 @@ const fs = require('fs');
 const app = express();
 const dataFile = __dirname + '/data.json';
 
+// 👥 같은 와이파이의 다른 기기는 팀 보드만 볼 수 있게 (작성: Claude / AI: 생성)
+//    → 개인 캘린더(index.html, data.json)와 교통 API는 이 컴퓨터에서만
+function isLocal(request) {
+  const ip = request.socket.remoteAddress;
+  return ip === '127.0.0.1' || ip === '::1' || ip === '::ffff:127.0.0.1';
+}
+
+const TEAM_PATHS = ['/team.html', '/team-data.js', '/team-sync', '/save-team', '/css/team.css', '/js/team.js', '/img/'];
+
+app.use((request, response, next) => {
+  if (isLocal(request)) return next();
+  for (const path of TEAM_PATHS) {
+    if (request.path.indexOf(path) === 0) return next();
+  }
+  if (request.path === '/' || request.path === '/index.html') return response.redirect('/team.html');
+  response.status(403).send('👥 다른 기기에서는 팀 보드만 볼 수 있어요. <a href="/team.html">팀 보드로 가기</a>');
+});
+
 // 미들웨어를 설정합니다.
 app.use(express.static(__dirname + '/public'));
 app.use(express.urlencoded({ extended: false }));
@@ -58,26 +76,62 @@ app.post('/save', (request, response) => {
 });
 
 // 👥 팀 진행 보드 (team.html) : team.json에 저장 (작성: Claude / AI: 생성)
+//  - 여러 명이 같이 쓰므로 version 번호로 덮어쓰기를 막는다
+//    (내가 불러온 뒤 다른 사람이 먼저 저장했으면 저장하지 않고 최신 보드를 돌려준다)
+const os = require('os');
 const teamFile = __dirname + '/team.json';
 
-app.get('/team-data.js', (request, response) => {
-  let team = null;
+function readTeam() {
   try {
-    team = JSON.parse(fs.readFileSync(teamFile, 'utf8'));
+    return JSON.parse(fs.readFileSync(teamFile, 'utf8'));
   } catch (error) {
-    team = null; // 아직 저장한 적 없음 → 예시 보드
+    return null; // 아직 저장한 적 없음 → 예시 보드
   }
+}
+
+// <script> 안에 넣어도 깨지지 않는 JSON
+function safeJson(value) {
+  return JSON.stringify(value).split('</').join('<\\/');
+}
+
+// 같은 와이파이에서 접속할 주소 (예: http://192.168.0.12:52273/team.html)
+function shareUrls() {
+  const urls = [];
+  const nets = os.networkInterfaces();
+  for (const name in nets) {
+    for (const net of nets[name]) {
+      if (net.family === 'IPv4' && !net.internal) urls.push('http://' + net.address + ':52273/team.html');
+    }
+  }
+  return urls;
+}
+
+app.get('/team-data.js', (request, response) => {
   response.type('application/javascript');
-  response.send('const savedTeam = ' + JSON.stringify(team) + ';');
+  response.send('const savedTeam = ' + safeJson(readTeam()) + ';\n' +
+    'const serverInfo = ' + safeJson({ local: isLocal(request), urls: shareUrls() }) + ';');
+});
+
+// 최신 보드 가져오기 (10초마다 숨은 iframe으로)
+app.get('/team-sync', (request, response) => {
+  response.send('<script>parent.onTeamSynced(' + safeJson(readTeam()) + ');</script>');
 });
 
 app.post('/save-team', (request, response) => {
   try {
     const team = JSON.parse(request.body.data);
+    const current = readTeam();
+    const currentVersion = current === null ? 0 : (current.version || 0);
+    if ((team.version || 0) !== currentVersion) {
+      // 다른 사람이 먼저 저장함 → 저장하지 않고 최신 보드를 보내 준다
+      response.send('<script>parent.onTeamConflict(' + safeJson(current) + ');</script>');
+      return;
+    }
+    team.version = currentVersion + 1;
     fs.writeFileSync(teamFile, JSON.stringify(team), 'utf8');
-    response.send('<script>parent.onTeamSaved(true, "");</script>');
+    response.send('<script>parent.onTeamSaved(true, "", ' + team.version + ');</script>');
   } catch (error) {
-    response.send('<script>parent.onTeamSaved(false, "데이터 형식 오류");</script>');
+    response.send('<script>parent.onTeamSaved(false, "데이터 형식 오류", 0);</script>');
   }
 });
 

@@ -136,3 +136,8 @@ tr.is-done .c-title input { text-decoration: line-through; color: var(--sub); }
   .tb-toolbar input { width: 100%; }
   .sum-person { min-width: 100%; }
 }
+
+/* 팀원 접속 주소 */
+.share-info { font-size: 13px; margin: -4px 0 12px; padding: 8px 12px; border-radius: 10px; background: rgba(79, 142, 247, 0.10); border: 1px solid rgba(79, 142, 247, 0.3); }
+.share-info:empty { display: none; }
+.share-url { user-select: all; color: var(--primary); }

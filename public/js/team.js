@@ -5,6 +5,7 @@
 //  - 👥 인원별 : 팀원마다 맡은 작업, 평균 진행도, 늦은 작업
 //  - 📅 캘린더 : 작업 기간을 달력에 담당자 색으로
 //  - 서버로 실행하면 바뀐 뒤 1초 뒤 team.json에 자동 저장 (숨은 form → 숨은 iframe)
+//  - 같은 와이파이의 팀원도 접속 가능 : 10초마다 최신 보드를 불러오고, 덮어쓰기는 버전 번호로 막는다
 // ※ 교재 범위 문법만 사용 (Math, addEventListener, fetch, localStorage 사용 안 함)
 // =============================================
 
@@ -105,6 +106,9 @@ let serverMode = false;
 let changeCount = 0;
 let saveTimer = null;
 let savingCount = 0;
+let saving = false;      // 저장 요청을 보낸 뒤 답을 기다리는 중
+let theme = 'light';     // 테마는 사람마다 따로 (보드에 저장하지 않음)
+let syncTimer = null;
 
 function makeSampleBoard() {
   const t = todayStr();
@@ -122,7 +126,7 @@ function makeSampleBoard() {
     ],
     tasks: [],
     nextId: 1,
-    theme: 'light'
+    version: 0
   };
   const add = function (groupId, title, owner, priority, s, e, type, status, progress) {
     const task = new Task(b.nextId, groupId);
@@ -153,6 +157,7 @@ function makeSampleBoard() {
 // 저장된 보드(그냥 객체) → Task 인스턴스로
 function restoreBoard(saved) {
   board = saved;
+  if (!board.version) board.version = 0;
   board.tasks = saved.tasks.map((obj) => {
     const task = new Task(obj.id, obj.groupId);
     for (const key in obj) task[key] = obj[key];
@@ -219,14 +224,22 @@ function markChanged() {
 }
 
 function saveBoard() {
+  if (saving) {
+    // 앞의 저장이 끝나면 다시 시도
+    saveTimer = setTimeout(saveBoard, 500);
+    return;
+  }
   document.getElementById('teamSaveData').value = JSON.stringify(board);
   savingCount = changeCount;
+  saving = true;
   document.getElementById('teamSaveForm').submit();
 }
 
-// 서버가 돌려준 <script>가 부르는 함수
-function onTeamSaved(ok, message) {
+// 서버가 돌려준 <script>가 부르는 함수들
+function onTeamSaved(ok, message, version) {
+  saving = false;
   if (ok) {
+    board.version = version;
     changeCount -= savingCount;
     if (changeCount < 0) changeCount = 0;
   } else {
@@ -235,12 +248,38 @@ function onTeamSaved(ok, message) {
   renderSaveState();
 }
 
+// 다른 팀원이 먼저 저장했음 → 내 마지막 변경은 버리고 최신 보드로
+function onTeamConflict(latest) {
+  saving = false;
+  clearTimeout(saveTimer);
+  if (latest !== null) restoreBoard(latest);
+  changeCount = 0;
+  render();
+  showToast('⚠️ 다른 팀원이 먼저 바꿔서 최신 내용으로 불러왔어요. 방금 바꾼 것만 다시 해 주세요.');
+}
+
+// 10초마다 최신 보드 확인 (내가 고치는 중이면 건너뜀)
+function syncBoard() {
+  if (changeCount > 0 || saving) return;
+  const focused = document.activeElement;
+  if (focused && (focused.tagName === 'INPUT' || focused.tagName === 'SELECT')) return;
+  document.getElementById('teamSyncFrame').src = '/team-sync?t=' + Date.now();
+}
+
+function onTeamSynced(latest) {
+  if (latest === null || changeCount > 0 || saving) return;
+  if (latest.version === board.version) return;
+  restoreBoard(latest);
+  render();
+  showToast('🔄 팀원이 바꾼 내용을 불러왔어요.');
+}
+
 function renderSaveState() {
   const box = document.getElementById('saveState');
   if (!serverMode) {
     box.textContent = '📂 파일로 열어서 저장 안 됨';
   } else {
-    box.textContent = changeCount > 0 ? '⏳ 저장 중…' : '💾 저장됨';
+    box.textContent = changeCount > 0 ? '⏳ 저장 중…' : '💾 저장됨 · 🔄 자동 동기화';
   }
 }
 
@@ -437,9 +476,28 @@ function resetBoard() {
 }
 
 function toggleTheme() {
-  board.theme = board.theme === 'dark' ? 'light' : 'dark';
-  markChanged();
+  theme = theme === 'dark' ? 'light' : 'dark';
   render();
+}
+
+// 이 컴퓨터(서버)에서 열었으면 팀원에게 알려 줄 주소를 보여 준다
+function renderShareInfo() {
+  const box = document.getElementById('shareInfo');
+  if (typeof serverInfo === 'undefined') {
+    box.innerHTML = '';
+    return;
+  }
+  if (!serverInfo.local) {
+    box.innerHTML = '👥 팀 공유 보드에 접속했어요 · 10초마다 자동으로 새로 불러와요';
+    return;
+  }
+  if (serverInfo.urls.length === 0) {
+    box.innerHTML = '📡 와이파이에 연결돼 있지 않아서 팀원 접속 주소가 없어요.';
+    return;
+  }
+  box.innerHTML = '📡 같은 와이파이의 팀원은 이 주소로 접속 : ' +
+    serverInfo.urls.map((url) => `<b class="share-url">${escapeText(url)}</b>`).join(' 또는 ') +
+    ' <span class="sub">(이 컴퓨터에서 서버가 켜져 있어야 해요)</span>';
 }
 
 function setView(name) {
@@ -682,7 +740,7 @@ function renderCalendar() {
 // ---------- 전체 그리기 ----------
 
 function render() {
-  document.body.className = board.theme === 'dark' ? 'dark' : '';
+  document.body.className = theme === 'dark' ? 'dark' : '';
   document.getElementById('boardTitle').textContent = board.title;
   document.title = board.title + ' · 다용도 캘린더';
 
@@ -720,5 +778,10 @@ window.onload = function () {
   calYear = now.getFullYear();
   calMonth = now.getMonth();
   render();
-  if (!serverMode) showToast('📂 파일로 열어서 저장은 안 돼요. npm start로 실행하세요.');
+  renderShareInfo();
+  if (!serverMode) {
+    showToast('📂 파일로 열어서 저장은 안 돼요. npm start로 실행하세요.');
+  } else {
+    syncTimer = setInterval(syncBoard, 10000);
+  }
 };
