@@ -133,7 +133,61 @@ function makeChips(dateStr, today) {
   return html;
 }
 
-// ---------- 주간 보기 ----------
+// ---------- 주간 보기 : 시간표 + 확대/축소 ----------
+// 애플 캘린더처럼 0시~23시 시간 눈금 위에 일정을 블록으로 그린다
+// 트랙패드 핀치 / Ctrl + 휠 / － ＋ 버튼으로 1시간 높이(hourHeight)를 바꾼다
+// 작성: AI 생성 (Claude)
+
+const HOUR_MIN = 24;     // 1시간 최소 높이(px)
+const HOUR_MAX = 140;    // 1시간 최대 높이(px)
+const HOUR_DEFAULT = 48;
+let weekScrollTop = -1;  // -1 = 아직 안 그림 → 지금 시각 근처로 스크롤
+
+function getHourHeight() {
+  if (!data.hourHeight) data.hourHeight = HOUR_DEFAULT;
+  return data.hourHeight;
+}
+
+// 'HH:MM' → 0시부터 몇 분
+function timeToMinutes(time) {
+  return parseInt(time.substring(0, 2), 10) * 60 + parseInt(time.substring(3, 5), 10);
+}
+
+// 시간이 겹치는 일정은 옆으로 나란히 놓는다 (lane = 몇 번째 줄, lanes = 그 묶음의 줄 수)
+function layoutTimed(list) {
+  const boxes = list.map((ev) => {
+    const start = timeToMinutes(ev.time);
+    return { ev: ev, start: start, end: start + 60, lane: 0, lanes: 1 };
+  });
+  let group = [];
+  let groupEnd = -1;
+  let laneEnds = [];
+
+  function closeGroup() {
+    group.forEach((box) => { box.lanes = laneEnds.length; });
+    group = [];
+    laneEnds = [];
+  }
+
+  boxes.forEach((box) => {
+    if (box.start >= groupEnd) {
+      closeGroup();
+      groupEnd = -1;
+    }
+    // 비어 있는 첫 줄 찾기
+    let lane = 0;
+    while (lane < laneEnds.length && laneEnds[lane] > box.start) {
+      lane++;
+    }
+    if (lane === laneEnds.length) laneEnds.push(box.end);
+    else laneEnds[lane] = box.end;
+    box.lane = lane;
+    group.push(box);
+    if (box.end > groupEnd) groupEnd = box.end;
+  });
+  closeGroup();
+  return boxes;
+}
 
 function renderWeek() {
   // 선택한 날짜가 들어 있는 주의 일요일
@@ -146,41 +200,136 @@ function renderWeek() {
     (startDate.getMonth() + 1) + '.' + startDate.getDate() + ' ~ ' + (endDate.getMonth() + 1) + '.' + endDate.getDate();
 
   const today = todayStr();
-  let output = '';
+  const H = getHourHeight();
+  const now = new Date();
+  const nowMinutes = now.getHours() * 60 + now.getMinutes();
+
+  let head = '<div class="tw-row tw-head"><div class="tw-gutter"></div>';
+  let allDay = '<div class="tw-row tw-allday"><div class="tw-gutter">종일</div>';
+  let cols = '';
 
   for (let i = 0; i < 7; i++) {
     const dateStr = addDays(start, i);
     const date = toDate(dateStr);
     const holiday = getHoliday(dateStr);
 
-    let className = 'week-col';
-    if (dateStr === today) className += ' today';
-    if (dateStr === selectedDate) className += ' selected';
-    className += heatClass(dateStr); // 바쁨 지도 (smart.js)
+    let mark = '';
+    if (dateStr === today) mark += ' today';
+    if (dateStr === selectedDate) mark += ' selected';
 
-    output += `<div class="${className}" onclick="selectDate('${dateStr}')">`;
-    output += `<div class="week-head ${dayColorClass(i)}${holiday !== '' ? ' holiday' : ''}">`;
-    output += `<span>${WEEK_NAMES[i]}</span><strong>${date.getDate()}</strong>`;
-    if (holiday !== '') output += `<em>${holiday}</em>`;
-    output += '</div>';
+    // 요일 머리글
+    head += `<div class="tw-dayhead${mark} ${dayColorClass(i)}${holiday !== '' ? ' holiday' : ''}" onclick="selectDate('${dateStr}')">`;
+    head += `<span>${WEEK_NAMES[i]}</span><strong>${date.getDate()}</strong>`;
+    if (holiday !== '') head += `<em>${holiday}</em>`;
+    head += '</div>';
 
-    // 일정
-    for (const ev of visibleOn(dateStr, 'schedule')) {
-      output += `<div class="week-item" style="border-left-color: ${COLORS[ev.color].code};">`;
-      output += `<span class="time">${ev.time !== '' ? ev.time : '종일'}</span>${escapeText(ev.title)}</div>`;
+    // 종일 칸 : 시간 없는 일정 · 여러 날 일정 · 과제 · 칩
+    const schedules = visibleOn(dateStr, 'schedule');
+    const timed = schedules.filter((ev) => ev.time !== '' && ev.getLength() === 0);
+    allDay += `<div class="tw-allcell${mark}${heatClass(dateStr)}" onclick="selectDate('${dateStr}')">`;
+    for (const ev of schedules) {
+      if (ev.time === '' || ev.getLength() > 0) {
+        allDay += `<div class="week-item" style="border-left-color: ${COLORS[ev.color].code};">${escapeText(ev.title)}</div>`;
+      }
     }
-    // 과제
     for (const ev of visibleOn(dateStr, 'task')) {
-      output += `<div class="week-item task${ev.done ? ' done' : ''}">📝 ${escapeText(ev.title)}</div>`;
+      allDay += `<div class="week-item task${ev.done ? ' done' : ''}">📝 ${escapeText(ev.title)}</div>`;
     }
+    allDay += '<div class="chips">' + makeChips(dateStr, today) + '</div>';
+    allDay += '</div>';
 
-    output += '<div class="chips">' + makeChips(dateStr, today) + '</div>';
-    output += '</div>';
+    // 시간 칸
+    cols += `<div class="tw-col${mark}" onclick="selectDate('${dateStr}')">`;
+    for (const box of layoutTimed(timed)) {
+      const top = box.start * H / 60;
+      let height = H - 2;
+      if (height < 18) height = 18;
+      const width = 100 / box.lanes;
+      const ev = box.ev;
+      const small = H < 36 ? ' small' : '';
+      cols += `<div class="tw-event${small}" title="${ev.time} ${escapeText(ev.title)}" style="top: ${top}px; height: ${height}px; left: calc(${width * box.lane}% + 2px); width: calc(${width}% - 4px); background: ${COLORS[ev.color].code};">`;
+      cols += `<b>${ev.time}</b> ${escapeText(ev.title)}`;
+      if (H >= 80 && ev.memo) cols += `<div class="tw-memo">${escapeText(ev.memo)}</div>`;
+      cols += '</div>';
+    }
+    if (dateStr === today) {
+      cols += `<div class="tw-now" style="top: ${nowMinutes * H / 60}px;"></div>`;
+    }
+    cols += '</div>';
+  }
+  head += '</div>';
+  allDay += '</div>';
+
+  // 시간 눈금 글자
+  let hours = '';
+  for (let h = 0; h < 24; h++) {
+    hours += `<div class="tw-hour" style="height: ${H}px;">${h === 0 ? '' : h + '시'}</div>`;
   }
 
+  const zoomBar = `<div class="tw-zoom">
+      <span class="sub">🔍 핀치 · Ctrl+휠로 확대</span>
+      <button class="small" onclick="zoomWeek(-12)" title="축소">－</button>
+      <span class="tw-zoom-val">${parseInt(H * 100 / HOUR_DEFAULT, 10)}%</span>
+      <button class="small" onclick="zoomWeek(12)" title="확대">＋</button>
+      <button class="small ghost" onclick="setHourHeight(${HOUR_DEFAULT})">기본</button>
+    </div>`;
+
   const grid = document.getElementById('calendarGrid');
-  grid.className = 'calendar-grid week';
-  grid.innerHTML = output;
+
+  // 다시 그리기 전에 스크롤 위치 기억
+  const oldScroll = document.getElementById('twScroll');
+  if (oldScroll) weekScrollTop = oldScroll.scrollTop;
+
+  grid.className = 'calendar-grid week timeview';
+  grid.innerHTML = zoomBar + head + allDay +
+    `<div id="twScroll" class="tw-scroll"><div class="tw-row tw-body" style="height: ${H * 24}px; background-size: 100% ${H}px;">` +
+    `<div class="tw-gutter tw-hours">${hours}</div>${cols}</div></div>`;
+
+  const scroll = document.getElementById('twScroll');
+  if (weekScrollTop < 0) {
+    // 처음 열 때 : 지금 시각 1시간 전쯤 (밤이면 8시)
+    let startHour = now.getHours() - 1;
+    if (startHour < 0 || startHour > 20) startHour = 8;
+    weekScrollTop = startHour * H;
+  }
+  scroll.scrollTop = weekScrollTop;
+
+  // 트랙패드 핀치는 브라우저에서 'Ctrl을 누른 휠'로 들어온다
+  scroll.onwheel = function (event) {
+    if (!event.ctrlKey) return; // 그냥 휠은 위아래 스크롤
+    event.preventDefault();
+    if (event.deltaY < 0) zoomWeek(4);
+    else zoomWeek(-4);
+  };
+}
+
+// 1시간 높이를 step 만큼 바꾼다 (화면 가운데 시각은 그대로 유지)
+function zoomWeek(step) {
+  setHourHeight(getHourHeight() + step);
+}
+
+function setHourHeight(newH) {
+  if (newH < HOUR_MIN) newH = HOUR_MIN;
+  if (newH > HOUR_MAX) newH = HOUR_MAX;
+  const oldH = getHourHeight();
+  if (newH === oldH) return;
+
+  const scroll = document.getElementById('twScroll');
+  let centerMinutes = 0;
+  if (scroll) {
+    centerMinutes = (scroll.scrollTop + scroll.clientHeight / 2) * 60 / oldH;
+  }
+  data.hourHeight = newH;
+  renderWeek();
+
+  const newScroll = document.getElementById('twScroll');
+  if (newScroll) {
+    let top = centerMinutes * newH / 60 - newScroll.clientHeight / 2;
+    if (top < 0) top = 0;
+    newScroll.scrollTop = top;
+    weekScrollTop = top;
+  }
+  markChanged(); // 확대 정도도 저장
 }
 
 // ---------- 이동 ----------

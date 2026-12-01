@@ -340,3 +340,35 @@ body.dark .heat4 { background-color: #723026 !important; }
 .made-ref { background: #e3a21a; color: #fff; }
 .made-ai { background: #7a6ff0; color: #fff; }
 .credit-table td:last-child, .credit-table th:last-child { white-space: nowrap; }
+
+/* 🗓️ 주간 시간표 + 확대/축소 (calendar.js renderWeek) */
+.calendar-grid.week.timeview { display: flex; flex-direction: column; gap: 0; }
+.tw-zoom { display: flex; align-items: center; justify-content: flex-end; gap: 6px; margin-bottom: 6px; }
+.tw-zoom-val { min-width: 44px; text-align: center; font-size: 12px; font-variant-numeric: tabular-nums; }
+.tw-row { display: grid; grid-template-columns: 44px repeat(7, minmax(0, 1fr)); }
+.tw-gutter { font-size: 11px; color: var(--sub); text-align: right; padding-right: 6px; }
+.tw-head { border-bottom: 1px solid var(--line); }
+.tw-dayhead { text-align: center; padding: 4px 0; cursor: pointer; display: flex; flex-direction: column; border-radius: 8px 8px 0 0; }
+.tw-dayhead span { font-size: 12px; color: var(--sub); }
+.tw-dayhead strong { font-size: 18px; }
+.tw-dayhead em { font-size: 10px; font-style: normal; }
+.tw-dayhead.today strong { background: var(--sun); color: #fff; border-radius: 50%; width: 30px; height: 30px; line-height: 30px; margin: 0 auto; }
+.tw-dayhead.selected { box-shadow: inset 0 -2px 0 var(--primary); }
+.tw-allday { border-bottom: 1px solid var(--line); }
+.tw-allday .tw-gutter { padding-top: 6px; }
+.tw-allcell { min-height: 34px; padding: 3px; border-left: 1px solid var(--line); display: flex; flex-direction: column; gap: 2px; cursor: pointer; }
+.tw-allcell.today { background: var(--today); }
+.tw-scroll { height: 520px; overflow-y: auto; position: relative; }
+.tw-body { position: relative;
+  background-image: linear-gradient(to bottom, var(--line) 1px, transparent 1px); }
+.tw-hours { position: relative; }
+.tw-hour { position: relative; top: -7px; box-sizing: border-box; }
+.tw-col { position: relative; border-left: 1px solid var(--line); cursor: pointer; }
+.tw-col.today { background: rgba(255, 210, 80, 0.08); }
+.tw-event { position: absolute; box-sizing: border-box; border-radius: 6px; padding: 2px 5px; color: #fff; font-size: 12px;
+  line-height: 1.3; overflow: hidden; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.15); }
+.tw-event.small { font-size: 10px; padding: 0 4px; white-space: nowrap; text-overflow: ellipsis; }
+.tw-memo { font-size: 11px; opacity: 0.85; margin-top: 2px; }
+.tw-now { position: absolute; left: 0; right: 0; height: 2px; background: var(--sun); z-index: 2; }
+.tw-now::before { content: ''; position: absolute; left: -4px; top: -3px; width: 8px; height: 8px; border-radius: 50%; background: var(--sun); }
+@media (max-width: 700px) { .tw-scroll { height: 420px; } .tw-row { grid-template-columns: 34px repeat(7, minmax(0, 1fr)); } }

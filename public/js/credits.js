@@ -24,6 +24,8 @@ const CREDITS = [
     human: '"네이버지도처럼" 기획, 버스노선 API 추가 신청', ai: '노선 비교 방법, 화면' },
   { feature: '🚪 출발 알림', kind: 'AI 생성', who: '곽동근',
     human: '기능 요청, 실제 버스 도착 정보로 확인', ai: '출발 시각 계산, 화면' },
+  { feature: '🗓️ 주간 시간표 확대/축소 (핀치 · Ctrl+휠)', kind: 'AI 생성', who: '곽동근',
+    human: '"애플 캘린더처럼" 기획, 직접 사용해 보고 확인', ai: '시간표 화면, 겹치는 일정 배치, 확대 코드' },
   { feature: '자동 저장', kind: 'AI 생성', who: '곽동근',
     human: '기능 요청', ai: '숨은 form · iframe 저장 방식' },
   { feature: '👥 팀 진행 보드', kind: 'AI 생성', who: '곽동근',
