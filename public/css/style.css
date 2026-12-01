@@ -326,3 +326,17 @@ body.dark .heat4 { background-color: #723026 !important; }
 .user-box { display: inline-flex; align-items: center; gap: 6px; }
 .user-box:empty { display: none; }
 .user-name { font-size: 14px; font-weight: 700; white-space: nowrap; }
+
+/* ⓘ 만든 사람 */
+.credits-box { max-width: 860px; }
+.credits-box h4 { margin: 8px 0 2px; font-size: 14px; }
+.credit-sum { font-size: 13px; }
+.credit-team { margin: 0; padding-left: 18px; font-size: 13px; line-height: 1.7; }
+.credit-table { border-collapse: collapse; width: 100%; font-size: 12px; }
+.credit-table th, .credit-table td { border: 1px solid var(--line); padding: 6px; text-align: left; vertical-align: top; }
+.credit-table th { background: var(--line); }
+.made-badge { display: inline-block; padding: 1px 7px; border-radius: 10px; font-size: 11px; font-weight: 700; white-space: nowrap; }
+.made-self { background: #2e9d5b; color: #fff; }
+.made-ref { background: #e3a21a; color: #fff; }
+.made-ai { background: #7a6ff0; color: #fff; }
+.credit-table td:last-child, .credit-table th:last-child { white-space: nowrap; }

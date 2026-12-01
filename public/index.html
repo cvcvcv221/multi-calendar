@@ -17,6 +17,7 @@
     <div class="toolbar">
       <span id="clock" class="clock"></span>
       <a href="team.html" class="team-link" title="팀원별 진행도 보드">👥 팀 보드</a>
+      <button class="ghost" onclick="openCredits()" title="누가 무엇을 만들었는지 (직접 / AI)">ⓘ 만든 사람</button>
       <!-- 👤 로그인한 사람 · 로그아웃 (서버로 실행할 때만) -->
       <span id="userBox" class="user-box"></span>
       <form id="logoutForm" action="/logout" method="post" style="display: none;"></form>
@@ -167,6 +168,11 @@
     </div>
   </div>
 
+  <!-- ⓘ 만든 사람 창 (credits.js) -->
+  <div id="creditsModal" class="modal" onclick="if (event.target === this) closeCredits()">
+    <div id="creditsBox" class="modal-box credits-box"></div>
+  </div>
+
   <div id="toast" class="toast"></div>
 
   <!-- 서버로 실행하면 저장된 데이터(savedData)를 불러온다. 파일로 열면 없어도 괜찮다 -->
@@ -180,6 +186,7 @@
   <script src="js/report.js"></script>
   <script src="js/smart.js"></script>
   <script src="js/transit.js"></script>
+  <script src="js/credits.js"></script>
   <script src="js/main.js"></script>
 </body>
 </html>
